@@ -6259,10 +6259,10 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
             const div = sv.level === "CIRCLE" ? (sv.pickDiv || "") : (sv.div || "");
             let html = "";
             if (sv.level === "CIRCLE") {
-                html += `<select onchange="scPendRptPickDivision_(this.value)" style="${st}"><option value="">Select Division</option>${Object.keys(divisionConfigs).map((dv) => `<option value="${escapeHtml(dv)}" ${sv.pickDiv === dv ? "selected" : ""}>${escapeHtml(dv)}</option>`).join("")}</select>`;
+                html += `<select onchange="scPendRptPickDivision_(this.value)" style="${st}"><option value="">All Divisions</option>${Object.keys(divisionConfigs).map((dv) => `<option value="${escapeHtml(dv)}" ${sv.pickDiv === dv ? "selected" : ""}>${escapeHtml(dv)}</option>`).join("")}</select>`;
             }
-            const dcs = div ? scRevVisDivDcs_(div) : [];
-            html += `<select onchange="scPendRptPickDc_(this.value)" style="${st}"><option value="">Select DC</option>${dcs.map((d) => `<option value="${escapeHtml(d)}" ${activeDC && normalizeDcName(activeDC) === normalizeDcName(d) ? "selected" : ""}>${escapeHtml(normalizeDcName(d))}</option>`).join("")}</select>`;
+            const dcs = div ? scRevVisDivDcs_(div) : (sv.level === "CIRCLE" ? Object.keys(divisionConfigs).reduce((all, dv) => all.concat(scRevVisDivDcs_(dv)), []) : []);
+            html += `<select onchange="scPendRptPickDc_(this.value)" style="${st}"><option value="">All DC</option>${dcs.map((d) => `<option value="${escapeHtml(d)}" ${activeDC && normalizeDcName(activeDC) === normalizeDcName(d) ? "selected" : ""}>${escapeHtml(normalizeDcName(d))}</option>`).join("")}</select>`;
             box.innerHTML = html;
         }
         function scPendRptPickDivision_(v) {
@@ -6275,6 +6275,26 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
             if (!scPendFromRpt_) return;
             activeDC = v || "";
             initRevenuePendingList();
+        }
+        // UPDATE 187 (2026-12-02, USER REQUEST): Freeze report se Pending DO List Division/Circle level par DC chune bina hi khule - Division = us Division ke sabhi DC,
+        // Circle = sabhi DC (ya chuna hua Division). Filter (Division / DC) lagane par wahi hissa. DC chunne par pehle jaisa single-DC list.
+        function scPendMulti_() { return !!(scPendFromRpt_ && scPendFromRpt_.level !== "DC" && !activeDC); }
+        function scPendScopeDcs_() {
+            const sv = scPendFromRpt_;
+            if (!sv) return activeDC ? [activeDC] : [];
+            if (activeDC) return [activeDC];
+            if (sv.level === "DIVISION") return scRevVisDivDcs_(sv.div);
+            if (sv.level === "CIRCLE") {
+                if (sv.pickDiv) return scRevVisDivDcs_(sv.pickDiv);
+                return Object.keys(divisionConfigs).reduce((all, dv) => all.concat(scRevVisDivDcs_(dv)), []);
+            }
+            return [];
+        }
+        function scPendScopeLabel_() {
+            const sv = scPendFromRpt_;
+            if (!sv) return activeDC || "";
+            const div = sv.level === "CIRCLE" ? (sv.pickDiv || "") : (sv.div || "");
+            return div ? `${div} - ALL DC` : "CIRCLE - ALL DC";
         }
         function scFzCatToggle_(ev) {
             if (ev && ev.stopPropagation) ev.stopPropagation();
@@ -23621,13 +23641,15 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
         async function initRevenuePendingList() {
             // USER REQUEST (2026-09-24): Pending DO List card ke upar "DC NAME - ..."
             const dcNameBox_ = document.getElementById("revenue-pending-dc-name");
-            if (dcNameBox_) dcNameBox_.textContent = activeDC ? `DC NAME - ${activeDC}` : "";
+            if (dcNameBox_) dcNameBox_.textContent = activeDC ? `DC NAME - ${activeDC}` : (scPendMulti_() ? scPendScopeLabel_() : "");
             const statusBox = document.getElementById("revenue-pending-status");
             const listBox = document.getElementById("revenue-pending-list-box");
             const hqSelect = document.getElementById("revenue-pending-hq");
             const refreshToken = ++revenuePendingPaidRefreshToken;
             scPendRptBuildFilters_(); // UPDATE 181: Freeze report se aane par Division/DC filter
-            if (scPendFromRpt_ && !activeDC) {
+            const scMulti_ = scPendMulti_();
+            const scDcs_ = scMulti_ ? Array.from(new Set(scPendScopeDcs_())) : [activeDC];
+            if (scPendFromRpt_ && !activeDC && !(scMulti_ && scDcs_.length)) {
                 revenuePendingBaseRows = [];
                 if (listBox) listBox.innerHTML = "";
                 if (statusBox) { statusBox.style.display = "block"; statusBox.innerHTML = scPendFromRpt_.level === "CIRCLE" && !scPendFromRpt_.pickDiv ? "Please select Division and DC to view the Pending DO List." : "Please select a DC to view the Pending DO List."; }
@@ -23659,8 +23681,8 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
                 // Paid-by-Staff rows, local all-time cache, aur duplicate raw
                 // master rows ko yahan jaan-boojhkar use nahi karte.
                 const [_, paidSet] = await Promise.all([
-                    ensureRevenueCategoryMasterDataLoadedStrict_([activeDC]),
-                    getRevenuePendingCashListPaidIvrsSet_()
+                    ensureRevenueCategoryMasterDataLoadedStrict_(scDcs_),
+                    getRevenuePendingCashListPaidIvrsSet_(scDcs_)
                 ]);
                 // BUG FIX (2026-09-24, USER-REPORTED "15 sec ki jagah 1 min+ aur GANESHGANJ
                 // master load error"): Line TD sync (80s+ lag sakta hai) ko upar Promise.all
@@ -23668,7 +23690,7 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
                 // requests timeout ho jaate the. Ab TD sync sirf BACKGROUND me chalta hai
                 // (list pehle jaisi turant khulti hai, local TD data se); sync poora hone par
                 // agar user abhi bhi isi screen par hai to list chup-chaap dobara render hoti hai.
-                syncRevenueTdEntriesFromSheet(3, false, activeDC).then(() => {
+                syncRevenueTdEntriesFromSheet(3, false, scMulti_ ? null : activeDC).then(() => {
                     if (refreshToken === revenuePendingPaidRefreshToken && document.getElementById("revenue-pending-list-view")?.classList.contains("active")) scheduleRevenuePendingRender(0);
                 }).catch(() => {});
                 if (refreshToken !== revenuePendingPaidRefreshToken) { if (pendingListProgress) pendingListProgress.stop(); return; }
@@ -23683,7 +23705,7 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
                 // Same DC+IVRS canonical master list jo HQ/Village report use
                 // karti hai. Isse Total = Paid + Pending invariant dono reports
                 // me same consumer universe par chalega.
-                const loadedRows = getRevenueMasterRowsForDc(activeDC);
+                const loadedRows = scMulti_ ? scDcs_.reduce((all, dc) => all.concat(getRevenueMasterRowsForDc(dc)), []) : getRevenueMasterRowsForDc(activeDC);
                 revenuePendingDiag.masterRows = loadedRows.length;
                 const assignedHq = revenueMessageSelectionMode ? String(revenueMessageSession?.staff?.hq_name || "").trim() : "";
                 revenuePendingBaseRows = loadedRows.filter((row) => (
@@ -23816,9 +23838,10 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
         // Jama karne wala consumer pehle ki tarah list se hat hi jaata hai (TD ho chuka ho tab bhi).
         function getRevenuePendingTdMap_() {
             const dcKey = normalizeLookupValue(activeDC || "");
+            const scTdScope_ = scPendMulti_() ? new Set(scPendScopeDcs_().map((d) => normalizeLookupValue(d))) : null; // UPDATE 187
             const map = new Map();
             (getRevenueTdEntriesLocal() || []).forEach((entry) => {
-                if (normalizeLookupValue(entry.dcName || "") !== dcKey) return;
+                if (scTdScope_ ? !scTdScope_.has(normalizeLookupValue(entry.dcName || "")) : normalizeLookupValue(entry.dcName || "") !== dcKey) return;
                 const ivrs = normalizeRevenueIvrs(entry.ivrsNo);
                 if (!ivrs) return;
                 const sortKey = `${revenueUploadDateKey_(entry.tdDate || "")} ${String(formatRevenuePaidTime(entry.tdTime || "") || "").padStart(5, "0")}`;
@@ -23903,6 +23926,8 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
                 out.push({ ...row, _paidAmt: b.paid, _balance: b.balance, _part: b.part });
             });
             return out.sort((a, b) => {
+                const dcCompare_ = String(a.dcName || "").localeCompare(String(b.dcName || ""), "en", { sensitivity: "base" }); // UPDATE 187: Division/Circle list DC-wise
+                if (dcCompare_ !== 0) return dcCompare_;
                 const nameCompare = String(a.consumerName || "").trim().localeCompare(String(b.consumerName || "").trim(), "en", { sensitivity: "base", numeric: true });
                 if (nameCompare !== 0) return nameCompare;
                 return normalizeRevenueIvrs(a.ivrsNo).localeCompare(normalizeRevenueIvrs(b.ivrsNo), "en", { numeric: true });
@@ -23951,7 +23976,7 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
             // poora hai lekin fir bhi Pending zyada hai to IVRS format/matching me
             // dikkat hai.
             const diagLine = `<div style="font-size:0.66rem; color:#64748b; margin-top:4px;">Diagnostic - Canonical Master: ${revenuePendingDiag.masterRows} | Cash List Paid (current month): ${revenuePendingDiag.uploadedFetched} | Paid-by-Staff: not used</div>`;
-            statusBox.innerHTML = `${incompleteWarning}Pending Consumer: <strong>${rows.length}</strong>${rows.some((r) => r._part) ? ` (incl. ${rows.filter((r) => r._part).length} part-paid, balance amount pending)` : ""} | HQ: ${escapeHtml(hqValue || "ALL")} | Village: ${escapeHtml(villageValue || "ALL")} | Category: ${escapeHtml(categoryValue || "ALL")} | Net Bill Slab: ${escapeHtml(slabValue || "ALL")} | Type: ${escapeHtml(govtLabel)} | TD Filter: ${escapeHtml(tdLabel_)} | IVRS: ${escapeHtml(ivrsSearch || "ALL")}<div style="font-size:0.72rem; font-weight:950; color:#dc2626; margin-top:4px;">Line TD done (in this list): ${tdDoneCount_} | Pending (No Action): ${rows.length - tdDoneCount_}</div>${diagLine}`;
+            statusBox.innerHTML = `${incompleteWarning}${scPendMulti_() ? `Scope: <strong>${escapeHtml(scPendScopeLabel_())}</strong> | ` : ""}Pending Consumer: <strong>${rows.length}</strong>${rows.some((r) => r._part) ? ` (incl. ${rows.filter((r) => r._part).length} part-paid, balance amount pending)` : ""} | HQ: ${escapeHtml(hqValue || "ALL")} | Village: ${escapeHtml(villageValue || "ALL")} | Category: ${escapeHtml(categoryValue || "ALL")} | Net Bill Slab: ${escapeHtml(slabValue || "ALL")} | Type: ${escapeHtml(govtLabel)} | TD Filter: ${escapeHtml(tdLabel_)} | IVRS: ${escapeHtml(ivrsSearch || "ALL")}<div style="font-size:0.72rem; font-weight:950; color:#dc2626; margin-top:4px;">Line TD done (in this list): ${tdDoneCount_} | Pending (No Action): ${rows.length - tdDoneCount_}</div>${diagLine}`;
             listBox.innerHTML = rows.length ? `
                 <div style="display:flex; gap:10px; width:100%; margin:0 auto;">
                     <button id="revenue-pending-pdf-btn" onclick="downloadRevenuePendingList('PDF')" style="flex:1; height:44px; border:none; border-radius:14px; background:#ef4444; color:#ffffff; font-size:0.78rem; font-weight:950;">PDF</button>
@@ -23965,13 +23990,16 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
         }
 
         function getRevenuePendingExportHeaders() {
-            return ["S.NO", "IVRS NO", "CONSUMER NAME", "FATHER NAME", revenueVillageLabelUpper(), revenueHqLabelUpper(), "TARRIF CATEGORY", "GOVT/NON GOVT", "MOBILE NO", "ARREARS", "NET BILL", "PAID (CASH LIST)", "BALANCE AMOUNT", "TD DATE / TIME"];
+            const scH_ = ["S.NO", "IVRS NO", "CONSUMER NAME", "FATHER NAME", revenueVillageLabelUpper(), revenueHqLabelUpper(), "TARRIF CATEGORY", "GOVT/NON GOVT", "MOBILE NO", "ARREARS", "NET BILL", "PAID (CASH LIST)", "BALANCE AMOUNT", "TD DATE / TIME"];
+            if (scPendMulti_()) scH_.splice(1, 0, "DC NAME"); // UPDATE 187
+            return scH_;
         }
 
         function getRevenuePendingExportRows(rows) {
             const tdMap_ = getRevenuePendingTdMap_();
+            const scMultiX_ = scPendMulti_(); // UPDATE 187
             return (rows || []).map((row, index) => [
-                index + 1, row.ivrsNo || "",
+                index + 1, ...(scMultiX_ ? [normalizeDcName(row.dcName || "")] : []), row.ivrsNo || "",
                 row.consumerName || "",
                 row.fatherName || "",
                 row.village || "",
@@ -23994,7 +24022,7 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
             const slabValue = document.getElementById("revenue-pending-arrears-slab")?.value || "ALL-NET-BILL";
             const govtValue = document.getElementById("revenue-pending-govt")?.value || "ALL-TYPE";
             const tdValue = document.getElementById("revenue-pending-td")?.value || "";
-            return `pending-list-${activeDC || "DC"}-${hqValue}-${villageValue}-${categoryValue}-${slabValue}-${govtValue}${tdValue ? "-" + tdValue : ""}`.replace(/[\\/:*?"<>|]+/g, "_");
+            return `pending-list-${scPendMulti_() ? scPendScopeLabel_() : (activeDC || "DC")}-${hqValue}-${villageValue}-${categoryValue}-${slabValue}-${govtValue}${tdValue ? "-" + tdValue : ""}`.replace(/[\\/:*?"<>|]+/g, "_");
         }
 
         function setRevenuePendingDownloadState(isLoading, message = "", ok = true) {
@@ -24008,7 +24036,7 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
             if (!rows.length) return showToast("No data in the pending list", false);
             const headers = getRevenuePendingExportHeaders();
             const exportRows = getRevenuePendingExportRows(rows);
-            const title = `Pending DO List - ${activeDC || ""}`;
+            const title = `Pending DO List - ${scPendMulti_() ? scPendScopeLabel_() : (activeDC || "")}`;
 
             setRevenuePendingDownloadState(true, "Download in progress... please wait", true);
             setTimeout(() => {
@@ -24036,7 +24064,7 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
                             theme: "grid",
                             headStyles: { fillColor: [251, 146, 60], textColor: 255, halign: "center" },
                             styles: { fontSize: 7, cellPadding: 1.6, halign: "center" },
-                            columnStyles: {
+                            columnStyles: scPendMulti_() ? { 1: { halign: "left" }, 2: { halign: "left" }, 3: { halign: "left" }, 4: { halign: "left" }, 5: { halign: "left" } } : {
                                 1: { halign: "left" },
                                 2: { halign: "left" },
                                 3: { halign: "left" },
@@ -24078,10 +24106,11 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
         // period is the current calendar month, matching the default current-
         // month HQ/Village Paid-Unpaid report. Only Cash List reconciliation is
         // authoritative here; Paid-by-Staff and local all-time cache are excluded.
-        async function getRevenuePendingCashListPaidIvrsSet_() {
+        async function getRevenuePendingCashListPaidIvrsSet_(scopeDcs_) {
             const paidSet = new Set();
             const paidAmtMap_ = new Map(); // UPDATE 135
             const dcName = normalizeDcName(activeDC || "");
+            const scDcSet_ = new Set((Array.isArray(scopeDcs_) && scopeDcs_.length ? scopeDcs_ : [activeDC]).map((d) => normalizeDcName(d || ""))); // UPDATE 187: Division/Circle = kai DC
             const currentMonth = getTodayIsoDate().slice(0, 7);
             const reconciliation = await ensureRevenueCategoryReconciliationLoaded("MONTHLY", currentMonth);
             if (!reconciliation?.supported) {
@@ -24094,7 +24123,7 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
                 const ivrsNo = key.slice(separator + 1);
                 // Partial ho ya full: HQ/Village monthly report ki tarah ek
                 // valid positive Cash List payment consumer ko PAID banati hai.
-                if (rowDc === dcName && ivrsNo) {
+                if (scDcSet_.has(rowDc) && ivrsNo) {
                     const cAmt_ = scCountableReconAmount_(rowDc, ivrsNo, info); // PAID DATE RULE
                     if (cAmt_ > 0) { paidSet.add(ivrsNo); paidAmtMap_.set(ivrsNo, cAmt_); }
                 }
