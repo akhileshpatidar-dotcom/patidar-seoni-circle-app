@@ -2818,6 +2818,7 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
         }
 
         function getRevenueCategoryTargetDcs() {
+            if (typeof scPendMulti_ === "function" && scPendMulti_()) return scPendScopeDcs_(); // UPDATE 187: Pending DO List (Division/Circle, DC not chosen)
             if (activeViewLevel === "DC") return [activeDC].filter(Boolean);
             if (activeViewLevel === "DIVISION") return scRevVisDivDcs_(activeDiv);
             return scRevVisAllDcs_();
