@@ -20861,7 +20861,7 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
                         <button type="button" onclick="openCurrentRevenueBill()" style="min-width:68px; height:30px; border:none; border-radius:9px; background:#2563eb; color:#fff; font-size:0.57rem; font-weight:950;">VIEW BILL</button>
                     </div>
                     <div style="margin-top:6px;">
-                        <button type="button" onclick="openCurrentRevenueConsumerProfile()" style="width:100%; height:30px; border:none; border-radius:9px; background:#7c3aed; color:#fff; font-size:0.6rem; font-weight:950; letter-spacing:0.02em;">CONSUMER PROFILE</button>
+                        <button type="button" onclick="openCurrentRevenueConsumerProfile()" style="width:100%; height:36px; border:2px dashed #fed7aa; border-radius:10px; background:#ea580c; color:#fff; font-size:0.66rem; font-weight:950; letter-spacing:0.02em; box-shadow:0 3px 8px rgba(234,88,12,0.35); display:flex; align-items:center; justify-content:center; gap:6px;">👤 CONSUMER PROFILE (Tap to Open) <span style="font-size:0.9rem;">&#8599;</span></button>
                     </div>
                     <div style="background:#ffffff; border:1px solid #dbeafe; border-radius:13px; padding:7px 10px; box-shadow:0 5px 12px rgba(37,99,235,0.06);">
                         <div style="font-size:0.82rem; line-height:1.15; font-weight:950; color:#0f172a; text-align:center;">${escapeHtml(record.consumerName || "-")}</div>
