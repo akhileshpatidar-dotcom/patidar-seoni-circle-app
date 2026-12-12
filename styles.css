@@ -299,6 +299,11 @@
             #vrSldCanvas { max-height: 42vh !important; width: 100% !important; max-width: 100% !important; }
             #vrFlatSldCanvas { max-height: 20vh !important; width: 60% !important; max-width: 60% !important; }
             .vr-no-print, .vr-calc-card.vr-no-print { display: none !important; }
+            /* UPDATE 192 (2026-12-12, USER REQUEST): VR Calculation ka print/PDF (window.print())
+               baaki saari reports (jo jsPDF se banti hain, scPdfFinalize_ wala footer) jaisa
+               "Developed by" footer nahi dikhata tha - position:fixed hone ki wajah se yeh
+               Chrome print engine me har printed page par khud-ba-khud dohrata hai. */
+            .vr-calc-print-footer { display: block !important; position: fixed; left: 0; right: 0; bottom: 3mm; text-align: center; font-size: 7px; color: #64748b; border-top: 0.5px solid #cbd5e1; padding-top: 1.5px; }
         }
         .vr-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
         .vr-table th { background: #1e40af; color: #fff; padding: 9px 6px; text-align: center; font-size: 10px; text-transform: uppercase; letter-spacing: 0.3px; }
