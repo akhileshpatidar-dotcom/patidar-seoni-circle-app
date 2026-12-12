@@ -541,10 +541,25 @@
                                         <option value="33kv" selected>33 kV</option>
                                     </select>
                                 </div>
+                                <!-- UPDATE 193 (2026-12-12, USER REQUEST): 11kV line par HT consumer
+                                     (direct) aur LT consumer (DTR ke through) dono ho sakte hain, isliye
+                                     sirf 11kV chunne par yeh dropdown dikhta hai - 33kV hamesha HT,
+                                     LT hamesha LT, koi selection nahi. -->
+                                <div id="vr-connection-type-wrap" style="display:none;">
+                                    <label class="vr-calc-label">Connection Type</label>
+                                    <select id="vr-connection-type" class="ivrs-input vr-calc-input" onchange="vrSetConnectionType(this.value)">
+                                        <option value="" selected disabled>-- चुनें --</option>
+                                        <option value="HT">HT</option>
+                                        <option value="LT">LT</option>
+                                    </select>
+                                </div>
                                 <div>
                                     <label class="vr-calc-label">Conductor</label>
                                     <select id="vr-conductor-type" class="ivrs-input vr-calc-input" onchange="vrSetConductorType(this.value)"></select>
                                 </div>
+                            </div>
+                            <div id="vr-connection-type-gate" class="vr-no-print" style="display:none; margin-top:12px; padding:10px 12px; border:1.5px solid #f59e0b; border-radius:12px; background:#fffbeb; font-size:0.74rem; font-weight:800; color:#92400e; align-items:center; gap:6px;">
+                                ⚠️ कृपया पहले ऊपर "Connection Type" (HT / LT) चुनें — उसके बाद ही आगे points जोड़ पाएँगे।
                             </div>
                         </div>
                     </div>
@@ -695,6 +710,13 @@
                         <div class="vr-calc-df-strip">
                             <span class="vr-calc-df-label">Diversity Factor Used</span>
                             <span id="vr-df-value" class="vr-calc-df-value"></span>
+                            <!-- UPDATE 193 (2026-12-12, USER REQUEST): yeh dropdown sirf tab dikhta
+                                 hai jab DF selectable ho (LT line, ya 11kV+LT Connection Type) -
+                                 HT line/connection me DF hamesha 1.0 fixed rehta hai, dropdown hidden. -->
+                            <select id="vr-df-type" class="ivrs-input vr-calc-input vr-no-print" style="display:none; width:auto; padding:4px 8px; height:auto;" onchange="vrSetDFType(this.value)">
+                                <option value="urban">Urban (1.5)</option>
+                                <option value="rural">Rural (2.0)</option>
+                            </select>
                             <span id="vr-df-note" style="font-size:12px; color:#555;"></span>
                         </div>
                         <p id="vr-caption" class="vr-calc-caption"></p>

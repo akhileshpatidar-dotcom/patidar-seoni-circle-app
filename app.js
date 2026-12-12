@@ -30435,6 +30435,13 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
             lineStatus: "EXISTING",
             headerDescription: "",
             lineType: "33kv",
+            // UPDATE 193 (2026-12-12, USER REQUEST): 11kV line par HT consumer
+            // (direct, DF=1.0) aur LT consumer (DTR ke through, DF=Urban/Rural)
+            // dono tarah ke connection hote hain, isliye 11kV ke liye alag se
+            // "Connection Type" poochte hain (33kV hamesha HT, LT hamesha LT -
+            // in dono ke liye yeh field use nahi hota, vrComputeCalc() seedhe
+            // lineType se tay karta hai).
+            connectionType: null,
             conductorType: "dog_09",
             dfType: "urban",
             nodes: [],
@@ -30737,13 +30744,23 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
         }
 
         function vrComputeCalc() {
-            const { lineStatus, lineType, conductorType, dfType, nodes } = vrCalcState;
+            const { lineStatus, lineType, conductorType, dfType, nodes, connectionType } = vrCalcState;
             const conductorOptions = vrConductorOptionsByLine[lineType] || vrConductorOptionsByLine["33kv"];
             const conductorObj = conductorOptions.find((c) => c.key === conductorType) || conductorOptions[0];
             const cc = conductorObj.cc;
-            const isHT = lineType === "11kv" || lineType === "33kv";
-            const df = isHT ? 1.0 : (vrDfValues[dfType] || 1.5);
-            const dfNote = isHT ? "HT Connection — DF fixed at 1.0" : (dfType === "urban" ? "Urban area — DF = 1.5" : "Rural area — DF = 2.0");
+            // UPDATE 193 (2026-12-12, USER REQUEST): 33kV hamesha HT, LT hamesha
+            // LT; 11kV ke liye user ne "Connection Type" (HT/LT) jo chuna hai
+            // wahi use hota hai. Jab tak 11kV par Connection Type na chuna ho
+            // (connTypePending), DF=0 rakhte hain taaki VR% safe (0) dikhe aur
+            // note user ko pehle Connection Type chunne ko bole - isi state me
+            // UI bhi "aage" (point add karna) block kar deti hai.
+            const connType = lineType === "33kv" ? "HT" : (lineType === "lt" ? "LT" : connectionType);
+            const connTypePending = lineType === "11kv" && !connType;
+            const isHT = connType === "HT";
+            const df = connTypePending ? 0 : (isHT ? 1.0 : (vrDfValues[dfType] || 1.5));
+            const dfNote = connTypePending
+                ? "Connection Type (HT/LT) चुनें"
+                : (isHT ? "HT Connection — DF fixed at 1.0" : (dfType === "urban" ? "Urban area — DF = 1.5" : "Rural area — DF = 2.0"));
 
             const sectionRows = [];
             let totalKvaKm = 0;
@@ -30772,9 +30789,10 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
             const totalRowLabel = nodes.length > 0 ? ("TOTAL (" + nodes[0].label + "-" + nodes[nodes.length - 1].label + ")") : "TOTAL";
             const sectionCombosCaption = sectionRows.map((r) => "(" + r.label + ")").join("") +
                 (nodes.length > 2 ? "(" + nodes[0].label + "-" + nodes[nodes.length - 1].label + ")" : "");
-            const reportTitleLine1 = lineStatus + " " + (vrLineTypeLabels[lineType] || "33 kV") + " FEEDER";
+            const connLabel = (lineType === "11kv" && connType) ? (" (" + connType + " CONNECTION)") : "";
+            const reportTitleLine1 = lineStatus + " " + (vrLineTypeLabels[lineType] || "33 kV") + connLabel + " FEEDER";
 
-            return { conductorOptions, conductorObj, cc, isHT, df, dfNote, sectionRows, totalKvaKm, totalVr, limit, exceedsLimit, totalRowLabel, sectionCombosCaption, reportTitleLine1 };
+            return { conductorOptions, conductorObj, cc, isHT, df, dfNote, connType, connTypePending, sectionRows, totalKvaKm, totalVr, limit, exceedsLimit, totalRowLabel, sectionCombosCaption, reportTitleLine1 };
         }
 
         function vrRenderNodeList() {
@@ -30782,6 +30800,9 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
             if (!container) return;
             const nodes = vrCalcState.nodes;
             const isProposedStatus = vrCalcState.lineStatus === "PROPOSED";
+            // UPDATE 193: 11kV par jab tak Connection Type (HT/LT) na chuna ho,
+            // tab tak point-add form bhi chhupa dete hain.
+            const vrConnectionPending = vrCalcState.lineType === "11kv" && !vrCalcState.connectionType;
 
             // Saved map "Load" karne ke baad manual point-add flow (heading +
             // "+ Add to List" form + node-list) chhupa dete hain - sirf neeche
@@ -30789,7 +30810,7 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
             // waqt ya "Edit" se khole gaye map me yeh sab pehle jaisa dikhta hai.
             const manualHeading = document.getElementById("vr-manual-points-heading");
             const draftForm = document.getElementById("vr-draft-form");
-            const showManualFlow = !vrCalcState.proposedInsertOnly;
+            const showManualFlow = !vrCalcState.proposedInsertOnly && !vrConnectionPending;
             if (manualHeading) manualHeading.style.display = showManualFlow ? "" : "none";
             if (draftForm) draftForm.style.display = showManualFlow ? "" : "none";
             container.style.display = showManualFlow ? "" : "none";
@@ -30896,6 +30917,7 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
                 dcName: activeDC || "",
                 name,
                 lineType: vrCalcState.lineType,
+                connectionType: vrCalcState.connectionType, // UPDATE 193
                 conductorType: vrCalcState.conductorType,
                 dfType: vrCalcState.dfType,
                 headerDescription: vrCalcState.headerDescription,
@@ -30918,6 +30940,10 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
             vrEditingMapId = null;
             vrCalcState.proposedInsertOnly = true;
             vrCalcState.lineType = map.lineType || vrCalcState.lineType;
+            // UPDATE 193: purane saved maps me connectionType field nahi hai -
+            // unke liye 11kV ko purane behaviour (HT) maan lete hain, taaki
+            // purana map khulte hi gate na ho jaaye.
+            vrCalcState.connectionType = map.connectionType || (vrCalcState.lineType === "11kv" ? "HT" : null);
             vrCalcState.conductorType = map.conductorType || vrCalcState.conductorType;
             vrCalcState.dfType = map.dfType || vrCalcState.dfType;
             vrCalcState.headerDescription = map.headerDescription || vrCalcState.headerDescription;
@@ -30955,6 +30981,7 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
             vrEditingMapId = id;
             vrCalcState.proposedInsertOnly = false;
             vrCalcState.lineType = map.lineType || vrCalcState.lineType;
+            vrCalcState.connectionType = map.connectionType || (vrCalcState.lineType === "11kv" ? "HT" : null); // UPDATE 193
             vrCalcState.conductorType = map.conductorType || vrCalcState.conductorType;
             vrCalcState.dfType = map.dfType || vrCalcState.dfType;
             vrCalcState.headerDescription = map.headerDescription || vrCalcState.headerDescription;
@@ -30983,6 +31010,7 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
             maps[idx] = {
                 ...maps[idx],
                 lineType: vrCalcState.lineType,
+                connectionType: vrCalcState.connectionType, // UPDATE 193
                 conductorType: vrCalcState.conductorType,
                 dfType: vrCalcState.dfType,
                 headerDescription: vrCalcState.headerDescription,
@@ -31084,6 +31112,7 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
                     dcName: activeDC || "",
                     lineStatus: vrCalcState.lineStatus,
                     lineType: vrCalcState.lineType,
+                    connectionType: vrCalcState.connectionType, // UPDATE 193
                     conductorType: vrCalcState.conductorType,
                     dfType: vrCalcState.dfType,
                     headerDescription: vrCalcState.headerDescription || "",
@@ -31111,6 +31140,7 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
             vrCalcState.proposedInsertOnly = false;
             vrCalcState.lineStatus = entry.lineStatus || "EXISTING";
             vrCalcState.lineType = entry.lineType || vrCalcState.lineType;
+            vrCalcState.connectionType = entry.connectionType || (vrCalcState.lineType === "11kv" ? "HT" : null); // UPDATE 193
             vrCalcState.conductorType = entry.conductorType || vrCalcState.conductorType;
             vrCalcState.dfType = entry.dfType || vrCalcState.dfType;
             vrCalcState.headerDescription = entry.headerDescription || "";
@@ -31184,7 +31214,9 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
             const pairSelect = document.getElementById("vr-insert-pair-select");
             if (!wrap || !pairSelect) return;
             const nodes = vrCalcState.nodes;
-            if (!vrCalcState.proposedInsertOnly || nodes.length < 2) {
+            // UPDATE 193: 11kV par Connection Type chune bina yeh form bhi nahi dikhega.
+            const vrConnectionPending = vrCalcState.lineType === "11kv" && !vrCalcState.connectionType;
+            if (!vrCalcState.proposedInsertOnly || nodes.length < 2 || vrConnectionPending) {
                 wrap.style.display = "none";
                 return;
             }
@@ -31298,6 +31330,25 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
                 conductorSelect.innerHTML = calc.conductorOptions.map((opt) => `<option value="${opt.key}" ${opt.key === conductorType ? "selected" : ""}>${escapeHtml(opt.label)} (CC ${opt.cc})</option>`).join("");
             }
 
+            // UPDATE 193 (2026-12-12, USER REQUEST): Connection Type (HT/LT)
+            // dropdown sirf 11kV par dikhana, DF Urban/Rural dropdown sirf tab
+            // dikhana jab wo selectable ho (LT line, ya 11kV+LT), aur jab tak
+            // 11kV par Connection Type na chuna ho tab tak chetavani dikhana.
+            const connTypeWrap = document.getElementById("vr-connection-type-wrap");
+            const connTypeSel = document.getElementById("vr-connection-type");
+            if (connTypeWrap) connTypeWrap.style.display = (lineType === "11kv") ? "" : "none";
+            if (connTypeSel) connTypeSel.value = vrCalcState.connectionType || "";
+
+            const gateEl = document.getElementById("vr-connection-type-gate");
+            if (gateEl) gateEl.style.display = calc.connTypePending ? "flex" : "none";
+
+            const dfTypeSel = document.getElementById("vr-df-type");
+            const dfSelectable = !calc.connTypePending && !calc.isHT;
+            if (dfTypeSel) {
+                dfTypeSel.style.display = dfSelectable ? "" : "none";
+                dfTypeSel.value = vrCalcState.dfType || "urban";
+            }
+
             const title1 = document.getElementById("vr-report-title-1");
             const title2 = document.getElementById("vr-report-title-2");
             if (title1) title1.innerText = "VOLTAGE REGULATION CALCULATION OF " + calc.reportTitleLine1;
@@ -31385,6 +31436,21 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
             vrCalcState.lineType = value;
             const opts = vrConductorOptionsByLine[value] || vrConductorOptionsByLine["33kv"];
             vrCalcState.conductorType = opts[0].key;
+            // UPDATE 193 (2026-12-12, USER REQUEST): 33kV = hamesha HT, LT =
+            // hamesha LT (koi selection nahi). 11kV par har baar dubara
+            // Connection Type (HT/LT) poochte hain (null set karke) - 11kV par
+            // dono tarah ke connection ho sakte hain, isliye pehle se koi
+            // default nahi rakhte.
+            vrCalcState.connectionType = (value === "11kv") ? null : (value === "33kv" ? "HT" : "LT");
+            vrRenderNodeList();
+            vrRenderInsertProposedForm();
+            vrRenderCalc();
+        }
+
+        function vrSetConnectionType(value) {
+            vrCalcState.connectionType = value || null;
+            vrRenderNodeList();
+            vrRenderInsertProposedForm();
             vrRenderCalc();
         }
 
@@ -31547,6 +31613,13 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
         }
 
         function vrDownloadPDF() {
+            // UPDATE 193: safety net - agar kisi tarah connTypePending state me
+            // (11kV, Connection Type na chuna) download trigger ho jaaye, usko
+            // yahin rok dete hain.
+            if (vrCalcState.lineType === "11kv" && !vrCalcState.connectionType) {
+                showToast("पहले Connection Type (HT/LT) चुनें", false);
+                return;
+            }
             logVrDownload();
             vrAutoSaveDownloadedCalc_("PDF");
             window.print();
@@ -31719,6 +31792,10 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
         }
 
         function vrDownloadExcel() {
+            if (vrCalcState.lineType === "11kv" && !vrCalcState.connectionType) {
+                showToast("पहले Connection Type (HT/LT) चुनें", false);
+                return;
+            }
             try {
                 const calc = vrComputeCalc();
                 const { headerDescription, lineStatus, lineType, nodes } = vrCalcState;
@@ -31727,7 +31804,8 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
                     return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
                 };
                 const rows = [];
-                rows.push(["VOLTAGE REGULATION CALCULATION - " + lineStatus + " " + (vrLineTypeLabels[lineType] || "") + " LINE"]);
+                const connLabelExcel = (lineType === "11kv" && calc.connType) ? (" (" + calc.connType + " CONNECTION)") : "";
+                rows.push(["VOLTAGE REGULATION CALCULATION - " + lineStatus + " " + (vrLineTypeLabels[lineType] || "") + connLabelExcel + " LINE"]);
                 rows.push([headerDescription || ""]);
                 rows.push([]);
                 rows.push(["S.No", "Section", "Length in Km", "KVA", "DF", "Conductor Constant", "KVA x Km", "VR (%)"]);
@@ -31737,6 +31815,7 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
                 rows.push(["", calc.totalRowLabel, "", "", "", "", calc.totalKvaKm.toFixed(0), calc.totalVr.toFixed(2)]);
                 rows.push([]);
                 rows.push(["Conductor", calc.conductorObj.label]);
+                if (lineType === "11kv") rows.push(["Connection Type", calc.connType || ""]);
                 rows.push(["Diversity Factor (DF)", calc.df.toFixed(1)]);
                 rows.push(["% VR", calc.totalVr.toFixed(2) + "%"]);
 
