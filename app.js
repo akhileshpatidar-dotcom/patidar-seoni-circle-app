@@ -10560,7 +10560,7 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
             if (info) { const b = info.querySelector("#custom-info-ok"); if (b) b.click(); else info.remove(); return true; }
             const pwd = document.getElementById("pwd-modal");
             if (scIsShown_(pwd)) { try { closePwdModal(); } catch (_) { pwd.style.display = "none"; } return true; }
-            for (const id of ["gps-camera-status-modal", "gps-camera-modal", "vr-saved-maps-modal", "vr-reference-info-modal"]) {
+            for (const id of ["gps-camera-status-modal", "gps-camera-modal", "vr-saved-maps-modal", "vr-reference-info-modal", "vr-download-history-modal"]) {
                 const m = document.getElementById(id);
                 if (scIsShown_(m)) { m.style.display = "none"; return true; }
             }
@@ -30408,10 +30408,17 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
                 { key: "rabbit_09", label: "Rabbit (0.9 PF)", cc: 3.00 }
             ],
             "11kv": [
-                { key: "weasel_08", label: "Weasel (0.8 PF)", cc: 1020 },
-                { key: "rabbit_08", label: "Rabbit (0.8 PF)", cc: 1576 },
-                { key: "raccoon_08", label: "Raccoon (0.8 PF)", cc: 2380 },
-                { key: "dog_08", label: "Dog (0.8 PF)", cc: 3150 }
+                // UPDATE 190 (2026-12-12, USER REQUEST): 0.8 PF values corrected to match the
+                // official MPPKVVCL AE/JE Training Manual Vol-2 (page 46) "Regulation Constant"
+                // table; 0.9 PF options added from the same table's 0.9 PF column.
+                { key: "weasel_08", label: "Weasel (0.8 PF)", cc: 1084 },
+                { key: "rabbit_08", label: "Rabbit (0.8 PF)", cc: 1578 },
+                { key: "raccoon_08", label: "Raccoon (0.8 PF)", cc: 2088 },
+                { key: "dog_08", label: "Dog (0.8 PF)", cc: 2414 },
+                { key: "weasel_09", label: "Weasel (0.9 PF)", cc: 1051 },
+                { key: "rabbit_09", label: "Rabbit (0.9 PF)", cc: 1560 },
+                { key: "raccoon_09", label: "Raccoon (0.9 PF)", cc: 2156 },
+                { key: "dog_09", label: "Dog (0.9 PF)", cc: 2550 }
             ],
             "33kv": [
                 { key: "raccoon_09", label: "Raccoon (0.9 PF)", cc: 19121 },
@@ -31027,6 +31034,144 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
         }
 
         // =====================================================================
+        // DOWNLOAD HISTORY (auto-save every downloaded calculation) - USER REQUEST
+        // (2026-12-12): jab bhi VR Calculation ka PDF ya Excel download kiya jaaye
+        // (status New/Existing/Proposed, koi bhi line type), poora calculation
+        // (points/distances/load/conductor/DF/status) is device ke localStorage me
+        // apne aap ek nayi entry ke roop me save ho jaata hai - koi manual "Save"
+        // button dabane ki zaroorat nahi. Har download = ek nayi entry (kuch bhi
+        // chupke se overwrite nahi hota); DC-wise alag list rehti hai, aur per-DC
+        // sirf aakhri 60 entries rakhi jaati hain (sabse purani apne aap hat jaati
+        // hai), taaki browser storage bhar na jaaye. "Saved Feeder Maps" (upar)
+        // se yeh alag hai - wahan sirf EXISTING feeder ka ek clean master map
+        // jaan-boojh kar save hota hai; yahan HAR download (New/Existing/Proposed
+        // teeno) ka poora record/history ban-ta hai, taaki future me kisi bhi
+        // purani downloaded calculation ko khol kar sirf sudhaar kiya ja sake.
+        // =====================================================================
+        const vrDownloadHistoryStorageKey = "vr_download_history_v1";
+        const VR_DOWNLOAD_HISTORY_MAX_PER_DC = 60;
+
+        function vrGetAllDownloadHistory() {
+            try {
+                return JSON.parse(localStorage.getItem(vrDownloadHistoryStorageKey) || "[]") || [];
+            } catch (_) {
+                return [];
+            }
+        }
+
+        function vrSaveAllDownloadHistory(list) {
+            try {
+                localStorage.setItem(vrDownloadHistoryStorageKey, JSON.stringify(list));
+            } catch (_) {}
+        }
+
+        function vrGetDownloadHistoryForDc() {
+            const dcKey = normalizeLookupValue(activeDC || "");
+            return vrGetAllDownloadHistory()
+                .filter((h) => normalizeLookupValue(h.dcName || "") === dcKey)
+                .sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
+        }
+
+        // vrDownloadPDF aur vrDownloadExcel dono se call hota hai, download ke
+        // saath hi (print/Excel-blob ko block/delay nahi karta - koi error aaye
+        // to bhi silently ignore, download par koi asar nahi).
+        function vrAutoSaveDownloadedCalc_(format) {
+            if (!vrCalcState || !vrCalcState.nodes || !vrCalcState.nodes.length) return;
+            try {
+                const calc = vrComputeCalc();
+                const entry = {
+                    id: `vrhist_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+                    dcName: activeDC || "",
+                    lineStatus: vrCalcState.lineStatus,
+                    lineType: vrCalcState.lineType,
+                    conductorType: vrCalcState.conductorType,
+                    dfType: vrCalcState.dfType,
+                    headerDescription: vrCalcState.headerDescription || "",
+                    nodes: JSON.parse(JSON.stringify(vrCalcState.nodes)),
+                    totalVr: calc.totalVr,
+                    format: format || "PDF",
+                    savedAt: Date.now()
+                };
+                const all = vrGetAllDownloadHistory();
+                all.push(entry);
+                const dcKey = normalizeLookupValue(activeDC || "");
+                const sameDc = all
+                    .filter((h) => normalizeLookupValue(h.dcName || "") === dcKey)
+                    .sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
+                const keepIds = new Set(sameDc.slice(0, VR_DOWNLOAD_HISTORY_MAX_PER_DC).map((h) => h.id));
+                const trimmed = all.filter((h) => normalizeLookupValue(h.dcName || "") !== dcKey || keepIds.has(h.id));
+                vrSaveAllDownloadHistory(trimmed);
+            } catch (_) {}
+        }
+
+        function vrOpenDownloadHistoryEntry(id) {
+            const entry = vrGetDownloadHistoryForDc().find((h) => h.id === id);
+            if (!entry) { showToast("Entry not found", false); return; }
+            vrEditingMapId = null;
+            vrCalcState.proposedInsertOnly = false;
+            vrCalcState.lineStatus = entry.lineStatus || "EXISTING";
+            vrCalcState.lineType = entry.lineType || vrCalcState.lineType;
+            vrCalcState.conductorType = entry.conductorType || vrCalcState.conductorType;
+            vrCalcState.dfType = entry.dfType || vrCalcState.dfType;
+            vrCalcState.headerDescription = entry.headerDescription || "";
+            vrCalcState.nodes = JSON.parse(JSON.stringify(entry.nodes || []));
+            const statusSel = document.getElementById("vr-line-status");
+            if (statusSel) statusSel.value = vrCalcState.lineStatus;
+            const typeSel = document.getElementById("vr-line-type");
+            if (typeSel) typeSel.value = vrCalcState.lineType;
+            const headerEl = document.getElementById("vr-header-desc");
+            if (headerEl) headerEl.value = vrCalcState.headerDescription;
+            vrToggleDownloadHistoryModal(false);
+            vrRenderNodeList();
+            vrRenderCalc();
+            showToast("Opened - edit points and download again", true);
+        }
+
+        function vrDeleteDownloadHistoryEntry(id) {
+            const all = vrGetAllDownloadHistory();
+            vrSaveAllDownloadHistory(all.filter((h) => h.id !== id));
+            vrRenderDownloadHistoryList();
+        }
+
+        function vrRenderDownloadHistoryList() {
+            const container = document.getElementById("vr-download-history-list");
+            if (!container) return;
+            const list = vrGetDownloadHistoryForDc();
+            if (!list.length) {
+                container.innerHTML = '<div style="text-align:center; padding:14px; color:#888; font-size:12px;">No downloaded calculation saved yet for this DC.</div>';
+                return;
+            }
+            const statusColor_ = (s) => (s === "PROPOSED" ? "#b45309" : (s === "NEW" ? "#2563eb" : "#15803d"));
+            container.innerHTML = list.map((h) => {
+                const dt = new Date(h.savedAt || 0);
+                const dateStr = isNaN(dt.getTime()) ? "" : `${dt.toLocaleDateString("en-IN")} ${dt.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}`;
+                return `
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:10px 12px; border:1.5px solid #e2e8f0; border-radius:12px; margin-bottom:8px; background:#fff;">
+                    <div style="text-align:left;">
+                        <div style="font-weight:900; font-size:0.78rem; color:${statusColor_(h.lineStatus)};">${escapeHtml(h.lineStatus || "")} · ${escapeHtml(vrLineTypeLabels[h.lineType] || h.lineType || "")}${h.headerDescription ? " - " + escapeHtml(h.headerDescription) : ""}</div>
+                        <div style="font-size:0.65rem; color:#64748b; margin-top:2px;">${(h.nodes || []).length} points · VR ${Number(h.totalVr || 0).toFixed(2)}% · ${escapeHtml(dateStr)}</div>
+                    </div>
+                    <div style="display:flex; gap:6px;">
+                        <button class="btn vr-btn-primary" style="padding:6px 12px; font-size:0.7rem;" onclick="vrOpenDownloadHistoryEntry('${h.id}')">Open to Edit</button>
+                        <button class="btn" style="padding:6px 10px; font-size:0.7rem; background:#fee2e2; color:#b91c1c;" onclick="vrDeleteDownloadHistoryEntry('${h.id}')">✕</button>
+                    </div>
+                </div>`;
+            }).join("");
+        }
+
+        function vrToggleDownloadHistoryModal(show) {
+            const modal = document.getElementById("vr-download-history-modal");
+            if (!modal) return;
+            modal.style.display = show ? "flex" : "none";
+            if (show) vrRenderDownloadHistoryList();
+        }
+
+        function openVrDownloadHistoryMenu() {
+            closeHeaderMenu();
+            vrToggleDownloadHistoryModal(true);
+        }
+
+                // =====================================================================
         // INSERT PROPOSED POINT BETWEEN TWO EXISTING POINTS - user do existing
         // points chunta hai (jaise Point 45 -> Point 46), naya proposed point ka
         // naam/load/pehle-point-se-distance deta hai. App automatic us segment
@@ -31403,6 +31548,7 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
 
         function vrDownloadPDF() {
             logVrDownload();
+            vrAutoSaveDownloadedCalc_("PDF");
             window.print();
         }
 
@@ -31601,6 +31747,7 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
                 document.body.appendChild(link);
                 link.click();
                 document.body.removeChild(link);
+                vrAutoSaveDownloadedCalc_("EXCEL");
                 showToast("Excel downloaded", true);
                 vrSetDownloadStatus("Excel downloaded", true);
             } catch (err) {

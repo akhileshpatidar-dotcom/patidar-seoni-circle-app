@@ -159,6 +159,7 @@
                     <button type="button" class="header-menu-item meter-checking-header-menu-item live-progress-menu-item" onclick="openMeterCheckingLiveProgress()" style="display:none;">⏱️ Live Progress</button>
                     <button type="button" class="header-menu-item meter-checking-header-menu-item" onclick="openMeterCheckingReport()" style="display:none; background:#ef4444; color:#ffffff; border:1.5px solid #ef4444;">📄 Download Report</button>
                     <button type="button" class="header-menu-item vr-header-menu-item" onclick="openVrSavedMapsMenu()" style="display:none;">🗺️ Saved Feeder Maps</button>
+                    <button type="button" class="header-menu-item vr-header-menu-item" onclick="openVrDownloadHistoryMenu()" style="display:none;">📥 My Downloaded Calculations</button>
                     <button id="vr-menu-toggle-ref-btn" type="button" class="header-menu-item vr-header-menu-item" onclick="openVrReferenceInfoMenu()" style="display:none;">Show Limits &amp; CC Reference Table</button>
                     <!-- USER REQUEST (2026-10-06): Help / Chat with Admin (shown only on DC selection / DC dashboard, and only once its script URL is set in app.js) -->
                     <button id="help-chat-header-menu-item" type="button" class="header-menu-item" onclick="openHelpChat()" style="display:none; background:#ecfdf5; color:#047857; border:1.5px solid #6ee7b7; font-weight:900;">💬 Help / Chat with Admin <span id="help-chat-menu-dot" style="display:none; margin-left:4px; background:#dc2626; color:#ffffff; border-radius:999px; padding:1px 7px; font-size:0.58rem; font-weight:900;"></span></button>
@@ -559,6 +560,17 @@
                         </div>
                     </div>
 
+                    <div id="vr-download-history-modal" class="vr-no-print" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.55); z-index:200; align-items:flex-end; justify-content:center;">
+                        <div style="background:#fff; width:100%; max-width:420px; max-height:82vh; overflow-y:auto; border-radius:20px 20px 0 0; padding:18px;">
+                            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
+                                <h2 class="vr-calc-heading" style="margin:0;">My Downloaded Calculations</h2>
+                                <button class="vr-calc-menu-btn" onclick="vrToggleDownloadHistoryModal(false)" aria-label="Close">✕</button>
+                            </div>
+                            <div style="font-size:0.68rem; color:#64748b; margin-bottom:10px; line-height:1.5;">Every PDF/Excel you download here (New, Existing or Proposed, any line type) is saved automatically on this device/phone - open it later to edit instead of entering everything again.</div>
+                            <div id="vr-download-history-list"></div>
+                        </div>
+                    </div>
+
                     <div id="vr-reference-info-modal" class="vr-no-print" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.55); z-index:200; align-items:flex-end; justify-content:center;">
                         <div style="background:#fff; width:100%; max-width:420px; max-height:82vh; overflow-y:auto; border-radius:20px 20px 0 0; padding:18px;">
                             <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
@@ -578,10 +590,15 @@
                                     <tr><td>Weasel (0.9 PF)</td><td style="text-align:right;">1.94</td></tr>
                                     <tr><td>Rabbit (0.9 PF)</td><td style="text-align:right;">3.00</td></tr>
                                     <tr><td colspan="2" style="text-align:center; font-weight:bold; padding:12px 8px; background:#f0f0f0;">11 kV Line — Conductor Constants</td></tr>
-                                    <tr><td>Weasel (0.8 PF)</td><td style="text-align:right;">1020</td></tr>
-                                    <tr><td>Rabbit (0.8 PF)</td><td style="text-align:right;">1576</td></tr>
-                                    <tr><td>Raccoon (0.8 PF)</td><td style="text-align:right;">2380</td></tr>
-                                    <tr><td>Dog (0.8 PF)</td><td style="text-align:right;">3150</td></tr>
+                                    <!-- UPDATE 190 (2026-12-12): corrected to match official MPPKVVCL AE/JE Training Manual Vol-2 page 46; 0.9 PF rows added -->
+                                    <tr><td>Weasel (0.8 PF)</td><td style="text-align:right;">1084</td></tr>
+                                    <tr><td>Rabbit (0.8 PF)</td><td style="text-align:right;">1578</td></tr>
+                                    <tr><td>Raccoon (0.8 PF)</td><td style="text-align:right;">2088</td></tr>
+                                    <tr><td>Dog (0.8 PF)</td><td style="text-align:right;">2414</td></tr>
+                                    <tr><td>Weasel (0.9 PF)</td><td style="text-align:right;">1051</td></tr>
+                                    <tr><td>Rabbit (0.9 PF)</td><td style="text-align:right;">1560</td></tr>
+                                    <tr><td>Raccoon (0.9 PF)</td><td style="text-align:right;">2156</td></tr>
+                                    <tr><td>Dog (0.9 PF)</td><td style="text-align:right;">2550</td></tr>
                                     <tr><td colspan="2" style="text-align:center; font-weight:bold; padding:12px 8px; background:#f0f0f0;">33 kV Line — Conductor Constants</td></tr>
                                     <tr><td>Raccoon (0.9 PF)</td><td style="text-align:right;">19121</td></tr>
                                     <tr><td>Dog (0.9 PF)</td><td style="text-align:right;">22951</td></tr>
