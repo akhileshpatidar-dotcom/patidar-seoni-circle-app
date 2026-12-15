@@ -30759,7 +30759,7 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
             const isHT = connType === "HT";
             const df = connTypePending ? 0 : (isHT ? 1.0 : (vrDfValues[dfType] || 1.5));
             const dfNote = connTypePending
-                ? "Connection Type (HT/LT) चुनें"
+                ? "Select Connection Type (HT/LT)"
                 : (isHT ? "HT Connection — DF fixed at 1.0" : (dfType === "urban" ? "Urban area — DF = 1.5" : "Rural area — DF = 2.0"));
 
             const sectionRows = [];
@@ -31617,7 +31617,7 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
             // (11kV, Connection Type na chuna) download trigger ho jaaye, usko
             // yahin rok dete hain.
             if (vrCalcState.lineType === "11kv" && !vrCalcState.connectionType) {
-                showToast("पहले Connection Type (HT/LT) चुनें", false);
+                showToast("Please select Connection Type (HT/LT) first", false);
                 return;
             }
             logVrDownload();
@@ -31793,7 +31793,7 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
 
         function vrDownloadExcel() {
             if (vrCalcState.lineType === "11kv" && !vrCalcState.connectionType) {
-                showToast("पहले Connection Type (HT/LT) चुनें", false);
+                showToast("Please select Connection Type (HT/LT) first", false);
                 return;
             }
             try {
