@@ -30740,7 +30740,10 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
                 ctx.fillStyle = proposed ? "#ea580c" : "#1e40af";
                 ctx.font = "bold 13px Arial";
                 ctx.fillText(node.label, Math.round(tickX), Math.round(lineY - 46));
-                ctx.font = "600 11px Arial";
+                // UPDATE 197 (2026-12-16, USER REQUEST): "+9 KM" wala distance
+                // text pehle 11px tha jo full-width stretch ke baad bahut bada/
+                // bold dikh raha tha - ab 9px kar diya taaki zyada balanced dikhe.
+                ctx.font = "600 8px Arial";
                 ctx.fillStyle = "#555";
                 ctx.fillText("+" + node.distance + " KM", Math.round(tickX), Math.round(lineY - 30));
                 ctx.font = "500 9px Arial";
@@ -30748,7 +30751,9 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
                 const vrFlatCumLabel = "(" + (Math.round(vrFlatCumulativeKm * 10) / 10) + " KM from source)";
                 ctx.fillText(vrFlatCumLabel, Math.round(tickX), Math.round(lineY - 16));
 
-                ctx.font = "600 11px Arial";
+                // UPDATE 197 (2026-12-16, USER REQUEST): "KVA" load text bhi
+                // isi wajah se bada dikh raha tha - 11px se 9px kar diya.
+                ctx.font = "600 8px Arial";
                 ctx.fillStyle = proposed ? "#ea580c" : "#1e40af";
                 ctx.fillText(node.kva + " KVA", Math.round(tickX), Math.round(lineY + 26));
 
