@@ -30504,14 +30504,37 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
             if (!canvas) return;
             const ctx = canvas.getContext("2d");
 
-            const cols = 7;
+            // UPDATE 196 (2026-12-16, USER REQUEST): pehle yeh hamesha 7 columns
+            // ke liye jagah reserve karta tha chahe nodes kitne bhi ho (3 ho ya
+            // 8) - isliye kam nodes hone par boxes chhote rehte the aur baaki
+            // canvas khaali/left-corner jaisa dikhta tha. Ab columns node-count
+            // ke hisab se dynamic hain: 8 tak saare nodes ek hi row me evenly
+            // poori width use karte hain (box jitna bada ho sakta hai utna
+            // bada), aur 8 se zyada hone par agli row(s) me wrap ho jaate hain
+            // (har row me max 8 boxes, consistent column-width/alignment ke
+            // saath). Jaise-jaise ek row me boxes ki sankhya badhti hai, box
+            // padding, connector (KM) gap, aur font-size sab automatically
+            // thoda chhote hote jaate hain taaki 8 boxes tak bhi sab kuch
+            // page-width ke andar hi clean fit ho, overflow na ho.
+            const MAX_COLS_PER_ROW = 8;
+            const cols = Math.max(1, Math.min(MAX_COLS_PER_ROW, nodes.length));
             const canvasW = 1300;
             const numRows = Math.max(1, Math.ceil(nodes.length / cols));
             const boxH = 88, rowGapY = 92;
             const marginX = 20, marginY = 40, bottomLabelSpace = 50;
-            const gapX = 40;
             const availW = canvasW - 2 * marginX;
+
+            // Reference "comfortable" box width (what a 3-per-row layout gets).
+            // sizeScale never goes above 1 - fewer nodes just get more
+            // breathing room inside a wider box, not an oversized font.
+            const refBoxW = 165;
+            const gapXFull = 40, gapXMin = 18;
+            let gapX = cols > 3 ? Math.max(gapXMin, gapXFull - (cols - 3) * 3.2) : gapXFull;
             const boxW = (availW - (cols - 1) * gapX) / cols;
+            const sizeScale = Math.max(0.62, Math.min(1, boxW / refBoxW));
+            const fs = (px) => Math.max(7, Math.round(px * sizeScale * 10) / 10);
+            const wrapMargin = Math.max(8, Math.round(16 * sizeScale));
+
             const canvasH = marginY + numRows * boxH + (numRows - 1) * rowGapY + bottomLabelSpace + 10;
 
             const RES = 2;
@@ -30558,9 +30581,9 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
                     const midX = prevRight + (x - prevRight) / 2;
                     ctx.textAlign = "center";
                     ctx.fillStyle = "#1e40af";
-                    ctx.font = "bold 13px Arial";
+                    ctx.font = "bold " + fs(13) + "px Arial";
                     ctx.fillText(String(node.distance), Math.round(midX), Math.round(midY - 10));
-                    ctx.font = "600 11px Arial";
+                    ctx.font = "600 " + fs(11) + "px Arial";
                     ctx.fillStyle = "#64748b";
                     ctx.fillText("KM", Math.round(midX), Math.round(midY + 20));
                 } else if (i > 0) {
@@ -30587,7 +30610,7 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
 
                     ctx.textAlign = "center";
                     ctx.fillStyle = "#1e40af";
-                    ctx.font = "bold 11px Arial";
+                    ctx.font = "bold " + fs(11) + "px Arial";
                     ctx.fillText(node.distance + " KM", (prevRight + x - 14) / 2, gapMidY - 6);
                 }
 
@@ -30610,15 +30633,15 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
 
                 if (proposedNode) {
                     ctx.fillStyle = "#ea580c";
-                    ctx.font = "bold 9px Arial";
+                    ctx.font = "bold " + fs(9) + "px Arial";
                     ctx.textAlign = "center";
                     ctx.fillText("PROPOSED", x + boxW / 2, y - 6);
                 }
 
                 ctx.fillStyle = "#111";
-                ctx.font = "600 12px Arial";
+                ctx.font = "600 " + fs(12) + "px Arial";
                 ctx.textAlign = "center";
-                vrWrapText(ctx, node.name, x + boxW / 2, y + boxH / 2 - 8, boxW - 16, 14);
+                vrWrapText(ctx, node.name, x + boxW / 2, y + boxH / 2 - 8, boxW - wrapMargin, Math.max(10, fs(14)));
 
                 ctx.beginPath();
                 ctx.strokeStyle = "#e5e7eb";
@@ -30627,18 +30650,18 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
                 ctx.lineTo(x + boxW - 12, y + boxH - 24);
                 ctx.stroke();
 
-                ctx.font = "600 11px Arial";
+                ctx.font = "600 " + fs(11) + "px Arial";
                 ctx.fillStyle = nodeColor;
                 ctx.fillText(node.kva + " KVA", x + boxW / 2, y + boxH - 8);
 
-                ctx.font = "bold 12px Arial";
+                ctx.font = "bold " + fs(12) + "px Arial";
                 ctx.fillStyle = nodeColor;
                 ctx.fillText("(" + node.label + ")", x + boxW / 2, y + boxH + 20);
 
                 if (proposedNode && node.proposedNote) {
-                    ctx.font = "9px Arial";
+                    ctx.font = fs(9) + "px Arial";
                     ctx.fillStyle = "#9a3412";
-                    vrWrapText(ctx, '"' + node.proposedNote + '"', x + boxW / 2, y + boxH + 36, boxW - 10, 11);
+                    vrWrapText(ctx, '"' + node.proposedNote + '"', x + boxW / 2, y + boxH + 36, boxW - wrapMargin, Math.max(9, fs(11)));
                 }
             });
             ctx.textAlign = "left";
