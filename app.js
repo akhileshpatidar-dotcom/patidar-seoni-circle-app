@@ -30650,9 +30650,15 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
                 ctx.lineTo(x + boxW - 12, y + boxH - 24);
                 ctx.stroke();
 
+                // UPDATE 198 (2026-12-16, USER REQUEST): pehla box (source/
+                // substation, i===0) hamesha "0 KVA" dikhata tha jo galat/
+                // confusing lagta tha kyunki wo khud ek load point nahi hai -
+                // ab uski jagah hamesha "SOURCE POINT" likha jaata hai, chahe
+                // uska kva kuch bhi ho. Baaki saare (load) points pehle jaisे
+                // hi apna "X KVA" dikhate hain.
                 ctx.font = "600 " + fs(11) + "px Arial";
                 ctx.fillStyle = nodeColor;
-                ctx.fillText(node.kva + " KVA", x + boxW / 2, y + boxH - 8);
+                ctx.fillText(i === 0 ? "SOURCE POINT" : (node.kva + " KVA"), x + boxW / 2, y + boxH - 8);
 
                 ctx.font = "bold " + fs(12) + "px Arial";
                 ctx.fillStyle = nodeColor;
