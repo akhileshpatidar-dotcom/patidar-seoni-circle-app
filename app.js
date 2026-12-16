@@ -30695,10 +30695,17 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
             ctx.lineTo(nodes.length > 1 ? lastTickX : lineStartX + 20, lineY);
             ctx.stroke();
 
+            // UPDATE 194 (2026-12-16, USER REQUEST): "9 KM"/"13.5 KM" jaisa label
+            // samajhne me confusion hota tha ki yeh segment length hai ya source
+            // se cumulative distance - ab dono clear dikhte hain: "+9 KM" (pichle
+            // point se is point tak ki segment length) aur niche chhote grey text
+            // me "(22.5 KM from source)" (shuru se total cumulative distance).
+            let vrFlatCumulativeKm = 0;
             for (let i = 1; i < nodes.length; i++) {
                 const node = nodes[i];
                 const tickX = lineStartX + gapAfterSub + (i - 1) * tickGap;
                 const proposed = !!node.isProposed;
+                vrFlatCumulativeKm += Number(node.distance) || 0;
                 ctx.strokeStyle = proposed ? "#ea580c" : "#1e40af";
                 ctx.lineWidth = proposed ? 2.6 : 2;
                 ctx.beginPath();
@@ -30709,10 +30716,14 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
                 ctx.textAlign = "center";
                 ctx.fillStyle = proposed ? "#ea580c" : "#1e40af";
                 ctx.font = "bold 13px Arial";
-                ctx.fillText(node.label, Math.round(tickX), Math.round(lineY - 42));
+                ctx.fillText(node.label, Math.round(tickX), Math.round(lineY - 46));
                 ctx.font = "600 11px Arial";
                 ctx.fillStyle = "#555";
-                ctx.fillText(node.distance + " KM", Math.round(tickX), Math.round(lineY - 20));
+                ctx.fillText("+" + node.distance + " KM", Math.round(tickX), Math.round(lineY - 30));
+                ctx.font = "500 9px Arial";
+                ctx.fillStyle = "#94a3b8";
+                const vrFlatCumLabel = "(" + (Math.round(vrFlatCumulativeKm * 10) / 10) + " KM from source)";
+                ctx.fillText(vrFlatCumLabel, Math.round(tickX), Math.round(lineY - 16));
 
                 ctx.font = "600 11px Arial";
                 ctx.fillStyle = proposed ? "#ea580c" : "#1e40af";
@@ -31309,10 +31320,14 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
 
         function vrRenderSealPrintRows() {
             const seals = vrCalcState.seals;
+            // UPDATE 194 (2026-12-16, USER REQUEST): line-height thoda badhaya aur
+            // "M.P.P.K.V.V. CO. LTD." line ke upar chhota gap diya, taaki teeno
+            // lines zyada polished/balanced dikhe (pehle sab lines bilkul chipki
+            // hui thi).
             const rowsHtml = seals.map((seal) => `
-                <div style="text-align:center; font-size:10px; line-height:1.5; flex:0 0 140px; width:140px;">
+                <div style="text-align:center; font-size:10px; line-height:1.7; flex:0 0 140px; width:140px;">
                     <div style="font-weight:700;">${escapeHtml(seal.designation || "")}</div>
-                    <div>M.P.P.K.V.V. CO. LTD.</div>
+                    <div style="margin-top:2px;">M.P.P.K.V.V. CO. LTD.</div>
                     <div>${escapeHtml(seal.location || "")}</div>
                 </div>`).join("");
             const print1 = document.getElementById("vr-seal-print-1");

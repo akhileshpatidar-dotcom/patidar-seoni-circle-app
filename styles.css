@@ -288,7 +288,8 @@
             .vr-calc-print-banner { text-align: center; background: #fef9c3; border: 1px solid #eab308; padding: 6px; border-radius: 6px; margin-bottom: 6px; }
             .vr-calc-print-banner h2 { margin: 0 0 2px; font-size: 14px; color: #1a1a1a; }
             .vr-calc-print-banner h3 { margin: 0; font-size: 13px; font-weight: 500; color: #444; }
-            .vr-calc-seal-print-row { display: flex !important; flex-wrap: wrap; justify-content: flex-end; gap: 16px; margin-top: 10px; }
+            /* UPDATE 194 (2026-12-16, USER REQUEST): teeno signature blocks pehle sab right-aligned group me chipke rehte the - ab poore page width par evenly (left/center/right) balance kiya, aur thoda zyada vertical gap upar diya taaki print/PDF me polished dikhe. */
+            .vr-calc-seal-print-row { display: flex !important; flex-wrap: wrap; justify-content: space-between; gap: 16px; margin-top: 18px; }
             table.vr-table th { background: #1e40af !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
             table.vr-table th, table.vr-table td { padding: 4px 6px !important; font-size: 11px !important; }
             .vr-calc-formula-block, .vr-calc-df-strip { page-break-inside: avoid; }
@@ -306,7 +307,8 @@
             .vr-calc-print-footer { display: block !important; position: fixed; left: 0; right: 0; bottom: 3mm; text-align: center; font-size: 7px; color: #64748b; border-top: 0.5px solid #cbd5e1; padding-top: 1.5px; }
         }
         .vr-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
-        .vr-table th { background: #1e40af; color: #fff; padding: 9px 6px; text-align: center; font-size: 10px; text-transform: uppercase; letter-spacing: 0.3px; }
+        /* UPDATE 194 (2026-12-16, USER REQUEST): font-size thoda badhaya (10px->11px) taaki "KVA x Km" jaisa chhota symbol wala header kisi bhi device/printer par saaf dikhe - source code me "x" sign hamesha se sahi tha, yeh sirf legibility ke liye precaution hai. */
+        .vr-table th { background: #1e40af; color: #fff; padding: 9px 6px; text-align: center; font-size: 11px; text-transform: uppercase; letter-spacing: 0.3px; }
         .vr-table td { padding: 8px 6px; text-align: center; border-bottom: 1px solid #e5e5e5; }
         .vr-table tr:nth-child(even) td { background: #f9fafb; }
         .vr-table td.vr-section-name { font-weight: 700; }
