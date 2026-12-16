@@ -298,7 +298,8 @@
             .vr-calc-sld-container { padding: 2px 0 !important; overflow: visible !important; overflow-x: visible !important; }
             #vrSldCanvas, #vrFlatSldCanvas { min-width: 0 !important; }
             #vrSldCanvas { max-height: 42vh !important; width: 100% !important; max-width: 100% !important; }
-            #vrFlatSldCanvas { max-height: 20vh !important; width: 60% !important; max-width: 60% !important; }
+            /* UPDATE 195 (2026-12-16, USER REQUEST): pehle Overview diagram print/PDF me sirf 60% width tak simit tha, aur uski apni height:auto wali aspect-ratio-lock ki wajah se wo 60% tak bhi nahi, balki usse bhi chhota (~144px height tak hi) render hota tha - isliye page ke left corner me chhota/sikuda dikhta tha aur "(X KM from source)" jaisa chhota grey text cramped lagta tha. Ab width poori 100% hai AUR height ko ek fixed value (150px) par explicitly set kiya hai (height:auto ki jagah) - isse canvas ki aspect-ratio-lock hat jaati hai aur yeh poori landscape page-width tak horizontally fail jaata hai, bina extra vertical jagah liye (height pehle jitni hi lagbhag rahi) - jyada points add hone par bhi yeh poori width ke andar hi auto-fit/compress hokar reh jaata hai, page ke bahar nahi jaata. */
+            #vrFlatSldCanvas { height: 150px !important; max-height: 150px !important; width: 100% !important; max-width: 100% !important; }
             .vr-no-print, .vr-calc-card.vr-no-print { display: none !important; }
             /* UPDATE 192 (2026-12-12, USER REQUEST): VR Calculation ka print/PDF (window.print())
                baaki saari reports (jo jsPDF se banti hain, scPdfFinalize_ wala footer) jaisa
