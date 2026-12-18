@@ -30820,7 +30820,14 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
                     no: i + 1,
                     label: nodes[i].label + "-" + nodes[i + 1].label,
                     length: length,
-                    kva: downstreamKva,
+                    // UPDATE 199 (2026-12-18, USER REQUEST): downstreamKva kai
+                    // nodes ke kva ka jod hota hai (jaise 72.22+91.11), jisse
+                    // JS floating-point ki wajah se "163.32999999999998" jaisa
+                    // garbage decimal table/Excel me dikh jaata tha. kvakm/vr
+                    // calculation isi raw (un-rounded) downstreamKva se upar
+                    // ho chuka hai, ab sirf DISPLAY ke liye 2-decimal round
+                    // kiya ja raha hai (jaise df/kvakm/vr pehle se hote hain).
+                    kva: downstreamKva.toFixed(2),
                     df: df.toFixed(1),
                     cc: cc,
                     kvakm: kvakm.toFixed(0),
