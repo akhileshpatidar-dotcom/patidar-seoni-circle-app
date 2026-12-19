@@ -211,7 +211,8 @@
 
         <main id="dc-dashboard-view" class="view">
             <div class="px-2 py-8 flex flex-col gap-4">
-                <button class="dashboard-btn btn-green-fix" onclick="window.open('https://smartbijlee.mpez.co.in/', '_blank')">PAY & VIEW ELECTRICITY BILL</button>
+                <!-- UPDATE 200 (2026-12-19, USER REQUEST): purana link (smartbijlee.mpez.co.in) hata kar naya PRISM bill-download portal link lagaya gaya hai - yeh button sab DC dashboards me shared/common hai (ek hi view sab DCs ke liye reuse hoti hai), isliye yeh ek change sab DC dashboards par apply ho jaayega. -->
+                <button class="dashboard-btn btn-green-fix" onclick="window.open('https://prism.mpez.co.in/billdown/dashboard.php', '_blank')">PAY & VIEW ELECTRICITY BILL</button>
                 <button class="dashboard-btn btn-update-red" onclick="switchView('mobile-update')">Mobile No Update</button>
                 <!-- USER REQUEST (2026-09-21): DC dashboard par "Revenue Collection"
                      button ke NEECHE ek alag/standalone red patti (ticker box) bhi
