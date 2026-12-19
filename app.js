@@ -21271,12 +21271,15 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
             }
         }
 
+        // UPDATE 200 (2026-12-19, USER REQUEST): IVRS search ke "VIEW BILL" button ka link bhi
+        // DC dashboard wale naye PRISM bill-download portal link se match karne ke liye badal diya
+        // gaya hai (purana billing.mpez.co.in hata diya).
         function openCurrentRevenueBill() {
             const ivrsNo = normalizeRevenueIvrs(currentRevenueRecord?.ivrsNo || "");
             if (!ivrsNo) return showToast("IVRS No is not available", false);
             copyRevenueText(ivrsNo).catch(() => {});
             showToast(`IVRS ${ivrsNo} copied. Please paste it on the billing page.`, true);
-            window.open("https://billing.mpez.co.in", "_blank", "noopener");
+            window.open("https://prism.mpez.co.in/billdown/dashboard.php", "_blank", "noopener");
         }
 
         // UPDATE 188 (2026-12-04, USER REQUEST): opens the consumer's profile on the MP electricity dept's own
