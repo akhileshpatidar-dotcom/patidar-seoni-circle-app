@@ -19075,6 +19075,17 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
                 previewBox.innerHTML = `Consumption: auto calculation will appear here as soon as you enter the reading.`;
                 return;
             }
+            // UPDATE 201 (2026-12-19, USER REQUEST): kabhi-kabhi (jaise naye substation
+            // me, e.g. BHIMGARH) history me pichhli (previous) reading available hi
+            // nahi hoti, is wajah se purani reading field khaali reh jaati thi aur
+            // current reading bhi dalna/submit karna block ho jaata tha. Ab agar
+            // previous reading khaali hai lekin current reading bhari hai, to consumption
+            // calculate karne ki jagah ek clear info message dikhate hain - current
+            // reading entry fir bhi allowed rahegi (submitFeederReadings me bhi).
+            if (!previousInput.value) {
+                previewBox.innerHTML = `Previous reading not available - this entry will be saved without consumption calculation. From the next entry, consumption will calculate automatically.`;
+                return;
+            }
             if (result.current < result.previous) {
                 previewBox.innerHTML = `Check: current reading cannot be less than previous reading.`;
                 return;
@@ -19214,16 +19225,29 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
                 if (!previousReading && !currentReading) {
                     continue;
                 }
-                if (!previousReading || !currentReading) {
-                    return showToast(`Please enter both previous and current reading for ${row.feeder}`, false);
+                // UPDATE 201 (2026-12-19, USER REQUEST): pehle yahan previous reading
+                // na hone par current reading bhi block ho jaati thi ("Please enter
+                // both previous and current reading"). Kuch substation (jaise
+                // BHIMGARH) me previous reading history/master data abhi available
+                // nahi hai, isliye wahan kabhi bhi current reading submit nahi ho
+                // paa rahi thi. Ab sirf current reading zaroori hai - previous
+                // reading khaali ho to bhi current reading le lete hain (consumption
+                // us case me calculate nahi hota, agli baar se previous reading
+                // apne aap is current reading se mil jaayegi aur consumption normal
+                // ho jaayega).
+                if (!currentReading) {
+                    return showToast(`Please enter current reading for ${row.feeder}`, false);
                 }
 
-                const calc = calculateFeederConsumption(previousReading, currentReading, row.mf);
-                if (!(calc.mf > 0)) {
-                    return showToast(`MF of ${row.feeder} is not valid`, false);
-                }
-                if (calc.current < calc.previous) {
-                    return showToast(`Current reading of ${row.feeder} is less than previous`, false);
+                const hasPreviousReading = !!previousReading;
+                const calc = hasPreviousReading ? calculateFeederConsumption(previousReading, currentReading, row.mf) : null;
+                if (hasPreviousReading) {
+                    if (!(calc.mf > 0)) {
+                        return showToast(`MF of ${row.feeder} is not valid`, false);
+                    }
+                    if (calc.current < calc.previous) {
+                        return showToast(`Current reading of ${row.feeder} is less than previous`, false);
+                    }
                 }
 
                 const distribution = getFeederDcDistribution(row);
@@ -19237,7 +19261,10 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
                 }
 
                 distribution.forEach((item) => {
-                    const splitConsumption = Number((calc.consumption * item.percent / 100).toFixed(2));
+                    // UPDATE 201: previous reading na hone par consumption calculate
+                    // nahi karte (calc hi null hai) - khaali rakhte hain, taaki
+                    // galat/bohot bada consumption number save na ho jaaye.
+                    const splitConsumption = hasPreviousReading ? Number((calc.consumption * item.percent / 100).toFixed(2)) : "";
                     entries.push({
                         "33/11 KV SUBSTATION": row.substation || "",
                         "33 AND 11 KV FEEDER": row.feeder || "",
