@@ -311,6 +311,15 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
         const scMasterNetAt_ = {}, scRcNetAt_ = {}; // PAID SUMMARY 30/09: master/revenue data network se kab aaya
         let revenueCollectionLoadedByDc = {};
         let currentRevenueRecord = null;
+        // UPDATE 203 (2026-12-19, USER REQUEST): "Payment Acknowledgement (RECEIPT)"
+        // feature - Sagar City app me bana/test ho chuka hai, wahi logic yahan.
+        // renderRevenueConsumer() jab bhi "Paid By Staff" entries render karta hai,
+        // unhi entries (aur usi record) ko yahan cache kar deta hai, taaki RECEIPT
+        // button dabane par (scReceiptOpen_) sahi paidEntry + consumer record mil
+        // jaaye - dobara IVRS lookup/search karne ki zaroorat nahi padti.
+        let scReceiptPaidEntriesCache_ = [];
+        let scReceiptRecordCache_ = null;
+        let scReceiptCurrentState_ = null; // { dataUrl, message, mobile, fileName }
         let revenueTdPhotoDataUrl = "", revenueTdPhotoName = "";
         let revenuePaidUploadUnlocked = false;
         let revenueUploadedPaidCache = {};
@@ -20869,12 +20878,21 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
             if (!resultBox) return;
             if (noteBox) noteBox.style.display = "none";
             const paidEntries = getRevenuePaidEntries(record.ivrsNo || searchedIvrs);
+            // UPDATE 203 (2026-12-19, USER REQUEST): har "Paid By Staff" line ke aage ek
+            // chhota hara RECEIPT button - cache bhi yahin update karte hain taaki
+            // button ka onclick (scReceiptOpen_) is render ke paidEntries/record ko
+            // sahi tarike se utha sake.
+            scReceiptPaidEntriesCache_ = paidEntries;
+            scReceiptRecordCache_ = record;
             const paidStatusHtml = paidEntries.length ? `
                 <div class="revenue-status-blink" style="margin-top:7px; background:#dcfce7; border:1.5px solid #22c55e; border-radius:12px; padding:7px; text-align:center;">
                     <div style="font-size:0.78rem; font-weight:950; color:#166534;">Paid By Staff - ${escapeHtml(paidEntries.length)}/2</div>
                     ${paidEntries.map((paidEntry, index) => `
-                        <div style="font-size:0.66rem; font-weight:900; color:#14532d; margin-top:2px;">
-                            ${index + 1}. Amount: ${escapeHtml(formatRevenueAmount(paidEntry.paidAmount))} | Date: ${escapeHtml(paidEntry.paidDate || "-")} | Time: ${escapeHtml(formatRevenuePaidTime(paidEntry.paidTime))}
+                        <div style="display:flex; align-items:center; justify-content:center; gap:6px; margin-top:2px;">
+                            <div style="font-size:0.66rem; font-weight:900; color:#14532d;">
+                                ${index + 1}. Amount: ${escapeHtml(formatRevenueAmount(paidEntry.paidAmount))} | Date: ${escapeHtml(paidEntry.paidDate || "-")} | Time: ${escapeHtml(formatRevenuePaidTime(paidEntry.paidTime))}
+                            </div>
+                            <button type="button" onclick="scReceiptOpen_(${index})" style="flex-shrink:0; height:19px; padding:0 8px; border:none; border-radius:7px; background:#16a34a; color:#fff; font-size:0.54rem; font-weight:950; letter-spacing:0.02em;">RECEIPT</button>
                         </div>
                     `).join("")}
                 </div>
@@ -21376,6 +21394,328 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
             showToast(`+91${data.mobile} is opening in the dialer`, true);
             window.location.href = `tel:+91${data.mobile}`;
         }
+
+        // =====================================================================
+        // PAYMENT ACKNOWLEDGEMENT (RECEIPT) - UPDATE 203 (2026-12-19, USER REQUEST)
+        // Sagar City app me yeh feature pehle se ban/test ho chuka hai, wahi logic
+        // yahan Seoni app me lagaya gaya hai. IVRS search ke baad consumer card me
+        // har "Paid By Staff" payment line ke aage ek RECEIPT button - dabane par
+        // ek Hindi "राशि प्राप्ति की पावती" (not an official receipt) ki canvas-
+        // based image dikhti hai, jo WhatsApp par consumer ke number par bheji ja
+        // sakti hai, share/save ki ja sakti hai, ya image download ho sakti hai.
+        // Division (Seoni/Lakhnadon) aur DC ka naam header me kisi bhi DC ko hard-
+        // code kiye bina divisionConfigs/getRevenueDivisionNameForDc se nikala
+        // jaata hai, isliye yeh sabhi 24 DC ke liye apne aap sahi kaam karta hai.
+        // =====================================================================
+
+        const SC_RECEIPT_DIVISION_HINDI_ = {
+            "DIVISION SEONI": "सिवनी संभाग",
+            "DIVISION LAKHNADON": "लखनादौन संभाग"
+        };
+
+        function scReceiptDivisionHindi_(dcName) {
+            const divisionKey = getRevenueDivisionNameForDc(dcName);
+            return SC_RECEIPT_DIVISION_HINDI_[divisionKey] || "विद्युत वितरण संभाग";
+        }
+
+        function scReceiptAmount_(value) {
+            const cleanValue = String(value || "").replace(/[^\d.]/g, "");
+            const num = Number(cleanValue);
+            if (!cleanValue || Number.isNaN(num)) return "₹ 0";
+            const rounded = Math.round(num);
+            return `₹ ${rounded.toLocaleString("en-IN")}`;
+        }
+
+        // paymentId ke aakhri 8 digits se pavati kramank banate hain. paymentId
+        // na ho (ya usme koi digit na ho) to IVRS+date+time+amount se ek stable
+        // (hamesha wahi result dene wala) 8-digit hash bana lete hain - taaki
+        // ek hi payment ki receipt dobara kholne par bhi pavati kramank same rahe.
+        function scReceiptNo_(paidEntry) {
+            const digitsOnly = String(paidEntry?.paymentId || "").replace(/\D/g, "");
+            if (digitsOnly) return `SC-${digitsOnly.slice(-8).padStart(8, "0")}`;
+            const seed = `${paidEntry?.ivrsNo || ""}|${paidEntry?.paidDate || ""}|${paidEntry?.paidTime || ""}|${paidEntry?.paidAmount || ""}`;
+            let hash = 0;
+            for (let i = 0; i < seed.length; i += 1) {
+                hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
+            }
+            return `SC-${String(hash % 100000000).padStart(8, "0")}`;
+        }
+
+        const SC_RECEIPT_NOTE_TEXT_ = "यह कोई आधिकारिक रसीद नहीं है। यह केवल लाइनमैन द्वारा आपसे ली गई राशि की पावती है, जिसे लाइनमैन द्वारा ऑनलाइन जमा किया जाएगा। यदि राशि ऑनलाइन जमा नहीं होती है, तो कृपया कार्यालय में संपर्क करें।";
+
+        // WhatsApp text bhi receipt image jaisa hi Hindi pathya use karta hai -
+        // title, IVRS, rashi, tareekh/samay, pavati kramank, vahi peela-box wala
+        // note, aur aakhir me division ka naam.
+        function scReceiptMessage_(paidEntry, record) {
+            const dcNameValue = record?.dcName || paidEntry?.dcName || activeDC || "-";
+            const divisionHindi = scReceiptDivisionHindi_(dcNameValue);
+            const lines = [
+                "राशि प्राप्ति की पावती",
+                `IVRS नं.: ${normalizeRevenueIvrs(paidEntry?.ivrsNo || record?.ivrsNo)}`,
+                `राशि: ${scReceiptAmount_(paidEntry?.paidAmount)}`,
+                `दिनांक: ${paidEntry?.paidDate || "-"} | समय: ${formatRevenuePaidTime(paidEntry?.paidTime)}`,
+                `पावती क्र.: ${scReceiptNo_(paidEntry)}`,
+                "",
+                SC_RECEIPT_NOTE_TEXT_,
+                "",
+                divisionHindi
+            ];
+            return lines.join("\n");
+        }
+
+        function scReceiptWrapText_(ctx, text, maxWidth) {
+            const words = String(text || "").split(/\s+/).filter(Boolean);
+            const lines = [];
+            let current = "";
+            words.forEach((word) => {
+                const test = current ? `${current} ${word}` : word;
+                if (!current || ctx.measureText(test).width <= maxWidth) current = test;
+                else { lines.push(current); current = word; }
+            });
+            if (current) lines.push(current);
+            return lines;
+        }
+
+        function scReceiptRoundRect_(ctx, x, y, w, h, r) {
+            ctx.beginPath();
+            ctx.moveTo(x + r, y);
+            ctx.arcTo(x + w, y, x + w, y + h, r);
+            ctx.arcTo(x + w, y + h, x, y + h, r);
+            ctx.arcTo(x, y + h, x, y, r);
+            ctx.arcTo(x, y, x + w, y, r);
+            ctx.closePath();
+        }
+
+        // Receipt ki poori canvas image banata hai aur ek PNG data-URL return
+        // karta hai (~760px chaudi). Hindi text SC_HINDI_FONT_STACK_ (Noto Sans
+        // Devanagari / Nirmala UI / Mangal fallback - jo Meeter Checking PDF me
+        // bhi use hota hai) se draw hota hai, taaki Devanagari sahi (jaisa likha
+        // gaya) dikhe.
+        function scReceiptDrawCanvas_(paidEntry, record) {
+            const W = 760;
+            const PAD = 30;
+            const contentW = W - PAD * 2;
+
+            const dcNameValue = String(record?.dcName || paidEntry?.dcName || activeDC || "-").trim();
+            const divisionHindi = scReceiptDivisionHindi_(dcNameValue);
+            const dcLine = `${dcNameValue} डीसी`;
+            const hqLabelHindi = isSeoniTDc(dcNameValue) ? "स्टाफ का नाम" : "एचक्यू नाम";
+            const consumerName = record?.consumerName || "-";
+            const ivrsNo = normalizeRevenueIvrs(paidEntry?.ivrsNo || record?.ivrsNo);
+            const hqValue = record?.hqName || "-";
+            const dateStr = paidEntry?.paidDate || "-";
+            const timeStr = formatRevenuePaidTime(paidEntry?.paidTime);
+            const amountStr = scReceiptAmount_(paidEntry?.paidAmount);
+            const receiptNo = scReceiptNo_(paidEntry);
+
+            const measureCanvas = document.createElement("canvas");
+            const mctx = measureCanvas.getContext("2d");
+            mctx.font = `700 15px ${SC_HINDI_FONT_STACK_}`;
+            const noteLines = scReceiptWrapText_(mctx, SC_RECEIPT_NOTE_TEXT_, contentW - 30);
+            const noteLineHeight = 22;
+            const noteBoxH = 22 + noteLines.length * noteLineHeight + 10;
+
+            const headerH = 96;
+            const titleH = 86;
+            const rowH = 40;
+            const rows = [
+                ["उपभोक्ता", consumerName],
+                ["IVRS नं.", ivrsNo],
+                ["डीसी", dcNameValue],
+                [hqLabelHindi, hqValue],
+                ["दिनांक", dateStr],
+                ["समय", timeStr]
+            ];
+            const rowsH = rowH * rows.length;
+            const amountBoxH = 86;
+            const footerH = 68;
+            const gap = 16;
+            const totalH = Math.round(headerH + gap + titleH + rowsH + gap + amountBoxH + gap + noteBoxH + gap + footerH + PAD);
+
+            const canvas = document.createElement("canvas");
+            canvas.width = W;
+            canvas.height = totalH;
+            const ctx = canvas.getContext("2d");
+
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, 0, W, totalH);
+
+            // Header - neela gradient, upar safed akshar me division, peele akshar me DC
+            const grad = ctx.createLinearGradient(0, 0, W, 0);
+            grad.addColorStop(0, "#1e40af");
+            grad.addColorStop(1, "#2563eb");
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, W, headerH);
+            ctx.textAlign = "center";
+            ctx.fillStyle = "#ffffff";
+            ctx.font = `700 22px ${SC_HINDI_FONT_STACK_}`;
+            ctx.fillText(divisionHindi, W / 2, 42, contentW);
+            ctx.fillStyle = "#fde047";
+            ctx.font = `700 18px ${SC_HINDI_FONT_STACK_}`;
+            ctx.fillText(dcLine, W / 2, 74, contentW);
+
+            let y = headerH + gap;
+
+            // Title
+            ctx.fillStyle = "#0f172a";
+            ctx.font = `700 26px ${SC_HINDI_FONT_STACK_}`;
+            ctx.fillText("राशि प्राप्ति की पावती", W / 2, y + 34, contentW);
+            ctx.fillStyle = "#dc2626";
+            ctx.font = `700 15px ${SC_HINDI_FONT_STACK_}`;
+            ctx.fillText("(यह आधिकारिक रसीद नहीं है)", W / 2, y + 60, contentW);
+            y += titleH;
+
+            // Rows (zebra-striped)
+            rows.forEach((row, idx) => {
+                const rowY = y + idx * rowH;
+                if (idx % 2 === 0) {
+                    ctx.fillStyle = "#f8fafc";
+                    ctx.fillRect(PAD, rowY, contentW, rowH);
+                }
+                ctx.textAlign = "left";
+                ctx.fillStyle = "#1d4ed8";
+                ctx.font = `700 15px ${SC_HINDI_FONT_STACK_}`;
+                ctx.fillText(row[0], PAD + 14, rowY + rowH / 2 + 5);
+                ctx.textAlign = "right";
+                ctx.fillStyle = "#0f172a";
+                ctx.font = `700 16px ${SC_HINDI_FONT_STACK_}`;
+                ctx.fillText(String(row[1]), W - PAD - 14, rowY + rowH / 2 + 5, contentW * 0.55);
+            });
+            y += rowsH + gap;
+
+            // Hara amount box
+            ctx.fillStyle = "#dcfce7";
+            ctx.strokeStyle = "#22c55e";
+            ctx.lineWidth = 2;
+            scReceiptRoundRect_(ctx, PAD, y, contentW, amountBoxH, 14);
+            ctx.fill();
+            ctx.stroke();
+            ctx.textAlign = "center";
+            ctx.fillStyle = "#166534";
+            ctx.font = `700 15px ${SC_HINDI_FONT_STACK_}`;
+            ctx.fillText("लाइनमैन द्वारा प्राप्त राशि", W / 2, y + 30, contentW);
+            ctx.fillStyle = "#14532d";
+            ctx.font = `700 30px ${SC_HINDI_FONT_STACK_}`;
+            ctx.fillText(amountStr, W / 2, y + 68, contentW);
+            y += amountBoxH + gap;
+
+            // Peela note box
+            ctx.fillStyle = "#fef9c3";
+            ctx.strokeStyle = "#f59e0b";
+            ctx.lineWidth = 2;
+            scReceiptRoundRect_(ctx, PAD, y, contentW, noteBoxH, 14);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = "#78350f";
+            ctx.font = `700 15px ${SC_HINDI_FONT_STACK_}`;
+            ctx.textAlign = "center";
+            noteLines.forEach((line, idx) => {
+                ctx.fillText(line, W / 2, y + 26 + idx * noteLineHeight, contentW - 20);
+            });
+            y += noteBoxH + gap;
+
+            // Footer
+            ctx.fillStyle = "#0f172a";
+            ctx.font = `700 15px ${SC_HINDI_FONT_STACK_}`;
+            ctx.fillText(`पावती क्र.: ${receiptNo}`, W / 2, y + 20, contentW);
+            ctx.fillStyle = "#64748b";
+            ctx.font = `600 12px Arial`;
+            ctx.fillText("Not an official receipt - acknowledgement of amount taken by lineman", W / 2, y + 42, contentW);
+
+            return canvas.toDataURL("image/png");
+        }
+
+        function scReceiptOpen_(index) {
+            const paidEntry = scReceiptPaidEntriesCache_[index];
+            const record = scReceiptRecordCache_;
+            if (!paidEntry || !record) return showToast("Receipt data is not available", false);
+            scReceiptShowModal_(paidEntry, record);
+        }
+
+        function scReceiptShowModal_(paidEntry, record) {
+            const oldBox = document.getElementById("sc-receipt-overlay");
+            if (oldBox) oldBox.remove();
+
+            let dataUrl;
+            try {
+                dataUrl = scReceiptDrawCanvas_(paidEntry, record);
+            } catch (error) {
+                return showToast("Could not create the receipt, please try again", false);
+            }
+            const message = scReceiptMessage_(paidEntry, record);
+            const mobile = normalizeRevenueMessageMobile(record?.mobileNo);
+            const receiptNo = scReceiptNo_(paidEntry);
+            scReceiptCurrentState_ = { dataUrl, message, mobile, fileName: `Receipt-${receiptNo}.png` };
+
+            const whatsappDimStyle = mobile ? "" : "opacity:0.45;";
+
+            const overlay = document.createElement("div");
+            overlay.id = "sc-receipt-overlay";
+            overlay.style.cssText = "position:fixed; inset:0; z-index:9999; background:rgba(15,23,42,0.5); display:flex; align-items:center; justify-content:center; padding:14px;";
+            overlay.innerHTML = `
+                <div style="width:min(400px,94vw); max-height:92vh; overflow-y:auto; background:#ffffff; border-radius:18px; box-shadow:0 20px 45px rgba(15,23,42,0.3); padding:14px;">
+                    <img src="${dataUrl}" style="width:100%; border-radius:10px; border:1px solid #e2e8f0; display:block;" alt="Receipt" />
+                    <div style="display:flex; flex-direction:column; gap:8px; margin-top:12px;">
+                        <button type="button" onclick="scReceiptSendWhatsApp_()" style="height:44px; border:none; border-radius:10px; background:#16a34a; color:#fff; font-size:0.72rem; font-weight:950; ${whatsappDimStyle}">SEND ON WHATSAPP (CONSUMER'S NUMBER)</button>
+                        <button type="button" onclick="scReceiptSendSms_()" style="height:40px; border:none; border-radius:10px; background:#0ea5e9; color:#fff; font-size:0.72rem; font-weight:950; ${whatsappDimStyle}">SEND ON SMS (IF NOT ON WHATSAPP)</button>
+                        <button type="button" onclick="scReceiptShareOrDownload_()" style="height:44px; border:none; border-radius:10px; background:#2563eb; color:#fff; font-size:0.74rem; font-weight:950;">SHARE / SAVE IMAGE</button>
+                        <button type="button" onclick="scReceiptClose_()" style="height:40px; border:none; border-radius:10px; background:#e5e7eb; color:#111827; font-size:0.74rem; font-weight:950;">CLOSE</button>
+                    </div>
+                </div>
+            `;
+            document.body.appendChild(overlay);
+            overlay.addEventListener("click", (event) => {
+                if (event.target === overlay) scReceiptClose_();
+            });
+        }
+
+        function scReceiptClose_() {
+            const overlay = document.getElementById("sc-receipt-overlay");
+            if (overlay) overlay.remove();
+            scReceiptCurrentState_ = null;
+        }
+
+        function scReceiptSendWhatsApp_() {
+            const state = scReceiptCurrentState_;
+            if (!state) return;
+            if (!state.mobile) return showToast("Consumer does not have a valid 10-digit mobile number", false);
+            window.location.href = `https://wa.me/91${state.mobile}?text=${encodeURIComponent(state.message)}`;
+        }
+
+        function scReceiptSendSms_() {
+            const state = scReceiptCurrentState_;
+            if (!state) return;
+            if (!state.mobile) return showToast("Consumer does not have a valid 10-digit mobile number", false);
+            copyRevenueText(state.message).catch(() => {});
+            const smsNumber = `+91${state.mobile}`;
+            const isApple = /iPhone|iPad|iPod/i.test(navigator.userAgent || "");
+            showToast("SMS preview is opening. Please press the Send button.", true);
+            window.location.href = isApple
+                ? `sms:${smsNumber}`
+                : `sms:${smsNumber}?body=${encodeURIComponent(state.message)}`;
+        }
+
+        async function scReceiptShareOrDownload_() {
+            const state = scReceiptCurrentState_;
+            if (!state) return;
+            try {
+                const file = dataUrlToFile(state.dataUrl, state.fileName);
+                if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
+                    await navigator.share({ files: [file], title: state.fileName });
+                    return;
+                }
+            } catch (error) {
+                if (error && error.name === "AbortError") return;
+            }
+            const link = document.createElement("a");
+            link.href = state.dataUrl;
+            link.download = state.fileName;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            showToast("Receipt image downloaded", true);
+        }
+        // ===== END PAYMENT ACKNOWLEDGEMENT (RECEIPT) =====
 
         function formatRevenueUploadedPaidDate(value) {
             const cleanDate = normalizeRevenuePaidDate(value);
