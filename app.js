@@ -474,6 +474,23 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
         const feederRecentSubmittedStorageKey = "seoni-circle-feeder-recent-submitted";
         const feederOperatorStorageKey = "feederOperatorProfile";
         const feederAlertStartDateKey = "2026-05-04";
+        // UPDATE 202 (2026-12-19, USER REQUEST): BHIMGARH substation me is global
+        // start-date (2026-05-04) ki wajah se ek bahut lamba "Alert: pending for
+        // 14-10-2026 and 15-10-2026 and ... and 18-12-2026" wala purana backlog
+        // dikh raha tha (kyunki is substation ki history kabhi submit hi nahi hui
+        // thi). User ne ek-baar ke liye reset maanga hai - sirf BHIMGARH ke liye
+        // "alert tracking" aaj (2026-12-19) se shuru maana jaayega, isliye purana
+        // backlog ab nahi dikhega. Aaj ke baad agar BHIMGARH ki koi date miss hoti
+        // hai to wo pehle jaisa hi "pending" alert dikhega - sirf is ek substation
+        // ke liye tracking ki shuruaat ki date badli hai, baaki sab substations
+        // (aur inka purana history) bilkul pehle jaisa hi rahega.
+        const feederAlertStartDateOverrides_ = {
+            "BHIMGARH": "2026-12-19"
+        };
+        function getFeederAlertStartDateKeyFor_(substation) {
+            const key = normalizeFeederSubstationKey_(substation);
+            return feederAlertStartDateOverrides_[key] || feederAlertStartDateKey;
+        }
         let lokServedSheetMap = {};
         let lokSheetMapLoadingStarted = false;
         let lokSheetMapLoadingPromise = null;
@@ -9890,8 +9907,9 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
             );
             const pendingKeys = [];
             const todayKey = buildFeederDateKey_(getTodayIsoDate());
-            if (!todayKey || todayKey <= feederAlertStartDateKey) return [];
-            const cursor = new Date(feederAlertStartDateKey);
+            const alertStartDateKey = getFeederAlertStartDateKeyFor_(substation);
+            if (!todayKey || todayKey <= alertStartDateKey) return [];
+            const cursor = new Date(alertStartDateKey);
             const yesterday = new Date(todayKey);
             yesterday.setDate(yesterday.getDate() - 1);
             while (cursor <= yesterday) {
@@ -9928,7 +9946,8 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
             }
             const pendingKeys = buildFeederPendingDateKeys_(substation);
             const todayKey = buildFeederDateKey_(getTodayIsoDate());
-            if (!todayKey || todayKey <= feederAlertStartDateKey) {
+            const alertStartDateKey = getFeederAlertStartDateKeyFor_(substation);
+            if (!todayKey || todayKey <= alertStartDateKey) {
                 setFeederStatus("You have submitted all readings before today. Only today's entry is pending", true, "success");
                 return;
             }
