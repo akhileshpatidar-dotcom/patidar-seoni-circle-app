@@ -1725,7 +1725,7 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
             const input = document.getElementById("pwd-input");
             const enteredPwd = String(input?.value || "");
             const level = pendingLevel;
-            const toolUploadLevels = ["EXCEL_TOOL_ADMIN", "PANCHNAMA_TOOL_ADMIN", "ARRANGE_EXCEL_TOOL_ADMIN", "IMAGE_TO_EXCEL_TOOL_ADMIN"];
+            const toolUploadLevels = ["EXCEL_TOOL_ADMIN", "PANCHNAMA_TOOL_ADMIN", "ARRANGE_EXCEL_TOOL_ADMIN", "IMAGE_TO_EXCEL_TOOL_ADMIN", "PDF_EXCEL_TOOL_ADMIN"];
             let url = "", body = null;
             if (level === "FREEZE_ADMIN") { url = revenueFreezeTrackingScriptUrl; body = { action: "verifyFreezeAdmin", admin_password: enteredPwd }; }
             else if (level === "DATA_HEALTH") { url = revenueFreezeTrackingScriptUrl; body = { action: "verifyFreezeAdmin", admin_password: enteredPwd }; } // DATA HEALTH: Freeze Admin password
@@ -1767,6 +1767,7 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
                 if (level === "PANCHNAMA_TOOL_ADMIN") { initPanchnamaToolAdminUpload(); switchView("panchnama-tool-admin"); return; }
                 if (level === "ARRANGE_EXCEL_TOOL_ADMIN") { initArrangeExcelToolAdminUpload(); switchView("arrange-excel-tool-admin"); return; }
                 if (level === "IMAGE_TO_EXCEL_TOOL_ADMIN") { initImageToExcelToolAdminUpload(); switchView("image-to-excel-tool-admin"); return; }
+                if (level === "PDF_EXCEL_TOOL_ADMIN") { initPdfExcelToolAdminUpload(); switchView("pdf-excel-tool-admin"); return; }
                 return;
             }
             if (level === "STOCK") {
@@ -2176,6 +2177,165 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
                 }
             };
             reader.readAsText(file);
+        }
+
+        // UPDATE 204 (2026-12-23, USER REQUEST): "PDF <-> Excel Converter" office
+        // tool - bilkul Image To Excel Converter jaisa hi admin-upload flow (same
+        // generic backend action=uploadExternalToolHtml/getExternalToolHtml, sirf
+        // tool_key="PDF_EXCEL_TOOL" se) - koi naya .gs backend change is upload-flow
+        // ke liye nahi chahiye.
+        function openPdfExcelToolAdminUpload() {
+            closeHeaderMenu();
+            askPassword("PDF_EXCEL_TOOL_ADMIN");
+        }
+
+        function initPdfExcelToolAdminUpload() {
+            const fileInput = document.getElementById("pdf-excel-tool-html-input");
+            const filenameBox = document.getElementById("pdf-excel-tool-upload-filename");
+            const statusBox = document.getElementById("pdf-excel-tool-upload-status");
+            if (fileInput) fileInput.value = "";
+            if (filenameBox) filenameBox.innerText = "";
+            if (statusBox) statusBox.style.display = "none";
+        }
+
+        function handlePdfExcelToolHtmlUpload(event) {
+            const file = event?.target?.files?.[0];
+            if (!file) return;
+            const filenameBox = document.getElementById("pdf-excel-tool-upload-filename");
+            const statusBox = document.getElementById("pdf-excel-tool-upload-status");
+            if (filenameBox) filenameBox.innerText = file.name;
+            if (!file.name.toLowerCase().endsWith(".html")) {
+                if (statusBox) {
+                    statusBox.style.display = "block";
+                    statusBox.style.background = "#fff1f2";
+                    statusBox.style.color = "#991b1b";
+                    statusBox.innerText = "Please upload only an .html file";
+                }
+                return;
+            }
+            const reader = new FileReader();
+            reader.onload = async (e) => {
+                const htmlContent = String(e.target?.result || "");
+                if (!htmlContent.trim()) {
+                    if (statusBox) {
+                        statusBox.style.display = "block";
+                        statusBox.style.background = "#fff1f2";
+                        statusBox.style.color = "#991b1b";
+                        statusBox.innerText = "File is empty or could not be read";
+                    }
+                    return;
+                }
+                if (statusBox) {
+                    statusBox.style.display = "block";
+                    statusBox.style.background = "#eff6ff";
+                    statusBox.style.color = "#1d4ed8";
+                    statusBox.innerText = "Uploading...";
+                }
+                try {
+                    const payload = JSON.stringify({
+                        action: "uploadExternalToolHtml",
+                        tool_key: "PDF_EXCEL_TOOL",
+                        admin_password: toolUploadPasswordEntered,
+                        html: htmlContent,
+                        file_name: file.name
+                    });
+                    const response = await fetchWithTimeout(revenueCollectionSubmitScriptUrl, {
+                        method: "POST",
+                        headers: { "Content-Type": "text/plain;charset=UTF-8" },
+                        body: payload
+                    }, 40000);
+                    const responseText = await response.text();
+                    let parsed = {};
+                    let parseFailed = false;
+                    try { parsed = JSON.parse(responseText || "{}"); } catch (_) { parseFailed = true; }
+                    if (response.ok && parsed.status !== "error") {
+                        if (statusBox) {
+                            statusBox.style.background = "#ecfdf5";
+                            statusBox.style.color = "#047857";
+                            statusBox.innerText = "PDF \u2194 Excel Converter tool updated - it will reflect in all DCs immediately";
+                        }
+                        showToast("Tool updated", true);
+                    } else {
+                        const detail = parsed.message
+                            ? parsed.message
+                            : (parseFailed ? `JSON not received from server (HTTP ${response.status}): ${responseText.slice(0, 150)}` : `HTTP ${response.status}`);
+                        throw new Error(detail);
+                    }
+                } catch (error) {
+                    if (statusBox) {
+                        statusBox.style.background = "#fff1f2";
+                        statusBox.style.color = "#991b1b";
+                        statusBox.innerText = "Upload failed: " + (error?.message || "network/unknown error");
+                    }
+                    showToast("Upload failed", false);
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        // "PDF <-> Excel Converter" tool ka "open new tab" flow Image To Excel/
+        // Excel Automation jaisa hi hai (same synchronous-tab-open + reentrancy-
+        // guard + 40-second backend-fetch-with-static-fallback pattern). Static
+        // fallback file pdf-excel-tool.html root me hai.
+        let pdfExcelToolOpening = false;
+        async function openPdfExcelTool() {
+            if (pdfExcelToolOpening) return;
+            pdfExcelToolOpening = true;
+            const btn = document.getElementById("pdf-excel-tool-open-btn");
+            const originalBtnText = btn ? btn.innerText : "PDF \u2194 Excel Converter (Office Use)";
+            if (btn) {
+                btn.disabled = true;
+                btn.style.opacity = "0.65";
+                btn.style.pointerEvents = "none";
+                btn.innerText = "Opening...";
+            }
+            const restoreBtn = () => {
+                pdfExcelToolOpening = false;
+                if (!btn) return;
+                btn.disabled = false;
+                btn.style.opacity = "1";
+                btn.style.pointerEvents = "auto";
+                btn.innerText = originalBtnText;
+            };
+            try {
+                const newTab = window.open("", "_blank");
+                if (newTab) {
+                    try {
+                        newTab.document.write("<!DOCTYPE html><html><head><title>PDF \u2194 Excel Converter - Loading...</title></head><body style=\"background:#0f172a; color:#e2e8f0; font-family:Arial,sans-serif; display:flex; align-items:center; justify-content:center; height:100vh; margin:0;\"><div style=\"text-align:center;\"><div style=\"font-size:1rem; font-weight:700;\">Loading PDF \u2194 Excel Converter Tool...</div></div></body></html>");
+                        newTab.document.close();
+                    } catch (_) {}
+                } else {
+                    showToast("New tab could not be opened - please allow popups in the browser", false);
+                }
+                const baseUrl = window.location.href.split("#")[0].split("?")[0];
+                const toolUrl = baseUrl.replace(/[^/]*$/, "") + "pdf-excel-tool.html";
+                try {
+                    const fetchUrl = `${revenueCollectionSubmitScriptUrl}?action=getExternalToolHtml&tool_key=PDF_EXCEL_TOOL&t=${Date.now()}`;
+                    const response = await fetchWithTimeout(fetchUrl, {}, 40000);
+                    const parsed = await response.json();
+                    if (parsed && parsed.status === "success" && parsed.html) {
+                        if (newTab && !newTab.closed) {
+                            newTab.document.open();
+                            newTab.document.write(scToolHtmlLocalCss_(parsed.html));
+                            newTab.document.close();
+                        } else {
+                            const blob = new Blob([scToolHtmlLocalCss_(parsed.html)], { type: "text/html" });
+                            window.open(URL.createObjectURL(blob), "_blank", "noopener");
+                        }
+                        return;
+                    }
+                    showToast("Latest tool could not be fetched, opening the old file", false);
+                } catch (_) {
+                    showToast("Latest tool could not be fetched, opening the old file", false);
+                }
+                if (newTab && !newTab.closed) {
+                    newTab.location.href = toolUrl;
+                } else {
+                    window.open(toolUrl, "_blank", "noopener");
+                }
+            } finally {
+                restoreBtn();
+            }
         }
 
         async function performSearch() {
@@ -34856,6 +35016,8 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
                 if (arrangeExcelToolAdminMenuItem) arrangeExcelToolAdminMenuItem.style.display = id === "subdn-chhapara" ? "block" : "none";
                 const imageToExcelToolAdminMenuItem = document.getElementById("image-to-excel-tool-admin-header-menu-item");
                 if (imageToExcelToolAdminMenuItem) imageToExcelToolAdminMenuItem.style.display = id === "subdn-chhapara" ? "block" : "none";
+                const pdfExcelToolAdminMenuItem = document.getElementById("pdf-excel-tool-admin-header-menu-item");
+                if (pdfExcelToolAdminMenuItem) pdfExcelToolAdminMenuItem.style.display = id === "subdn-chhapara" ? "block" : "none";
                 const freezeAdminMenuItem = document.getElementById("freeze-admin-header-menu-item");
                 if (freezeAdminMenuItem) freezeAdminMenuItem.style.display = id === "subdn-chhapara" ? "block" : "none";
                 const dataHealthMenuItem = document.getElementById("data-health-header-menu-item"); // DATA HEALTH REPORT

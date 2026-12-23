@@ -1,0 +1,1166 @@
+<!DOCTYPE html>
+<html lang="hi" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PDF / Photo ↔ Excel Converter</title>
+    <link rel="stylesheet" href="https://akhileshpatidar-dotcom.github.io/patidar-seoni-circle-app/tools-tailwind.css"><script async src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Hind:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap');
+        body { font-family: 'Inter', 'Hind', sans-serif; background-color: #0b1329; color: #f1f5f9; }
+        [contenteditable="true"]:focus { outline: 2px solid #a78bfa; outline-offset: -2px; background: rgba(167,139,250,0.08); }
+        #dataPreviewTable.merged-grid-table { border-collapse: collapse; }
+        #dataPreviewTable.merged-grid-table td { border: 1px solid #334155; vertical-align: middle; }
+        .pxl-tab-btn { transition: all 0.15s ease; }
+        .pxl-tab-btn.active { background:#7c3aed; color:#ffffff; }
+        .pxl-tab-btn:not(.active) { background:#1e293b; color:#94a3b8; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col bg-slate-950 text-slate-100 antialiased">
+    <header class="bg-slate-900 border-b border-slate-800 sticky top-0 z-50 shadow-lg">
+        <div class="max-w-7xl mx-auto px-4 py-3 sm:px-6 lg:px-8 flex items-center justify-between flex-wrap gap-2">
+            <div class="flex items-center space-x-3">
+                <div class="p-2.5 bg-violet-600 rounded-xl text-white shadow-lg">
+                    <span class="text-2xl leading-none">🔁</span>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h1 class="text-lg font-bold text-white tracking-wide">PDF / Photo ↔ Excel Converter</h1>
+                        <span class="text-amber-400 font-semibold text-xs bg-amber-950/70 border border-amber-500/40 px-2.5 py-0.5 rounded-full shadow-sm flex items-center gap-1.5" style="text-shadow: 0 0 10px rgba(251, 191, 36, 0.4);">
+                            <span class="text-[11px]">👑</span> Developed by Akhilesh Patidar (AE)
+                        </span>
+                    </div>
+                    <p class="text-xs text-slate-400">PDF/Photo se Excel • Excel se PDF (Page Setup ke saath)</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2 flex-wrap">
+                <button id="pxlTabBtnToExcel" class="pxl-tab-btn active font-bold py-2 px-4 rounded-xl text-xs" onclick="pxlSwitchTab('toExcel')">📄 PDF/PHOTO → EXCEL</button>
+                <button id="pxlTabBtnToPdf" class="pxl-tab-btn font-bold py-2 px-4 rounded-xl text-xs" onclick="pxlSwitchTab('toPdf')">📊 EXCEL → PDF</button>
+            </div>
+        </div>
+    </header>
+
+    <!-- =====================================================================
+         TAB 1: PDF / PHOTO -> EXCEL
+         (Same proven AI Vision pipeline jo "Image To Excel Converter" tool me
+         hai - wahi backend action "scanTableImage", wahi preview/edit/export
+         code. Sirf itna naya hai: ab file PDF bhi ho sakti hai - PDF ko base64
+         me seedha bheja jaata hai (mime_type: application/pdf), backend khud
+         Gemini se PDF document samajh kar table deta hai. Image To Excel
+         Converter tool bilkul touch nahi hua, yeh ek alag/naya tool hai.
+         ===================================================================== -->
+    <main id="pxlViewToExcel" class="max-w-7xl mx-auto px-4 py-6 sm:px-6 lg:px-8 flex-grow grid grid-cols-1 lg:grid-cols-12 gap-6 w-full">
+        <div class="lg:col-span-4 space-y-5">
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4 shadow-xl">
+                <h2 class="text-sm font-bold text-violet-400 flex items-center gap-2">
+                    <span class="text-lg leading-none">📎</span> Step 1: Upload PDF or Photo
+                </h2>
+                <div id="dropZone" onclick="document.getElementById('scanFileInput').click()" class="border-2 border-dashed border-slate-700 hover:border-violet-500 bg-slate-950/60 transition-all rounded-xl p-5 text-center cursor-pointer space-y-2">
+                    <input type="file" id="scanFileInput" accept="image/*,.pdf,application/pdf" class="hidden" onchange="handleScanFileSelect(event)">
+                    <div class="inline-flex p-3 bg-slate-800 text-violet-400 rounded-full">
+                        <span class="text-2xl leading-none">📎</span>
+                    </div>
+                    <p class="text-xs font-semibold text-slate-200" id="scanFileNameDisplay">Click here - select a PDF file, or a Photo/Screenshot of an Excel/Table</p>
+                    <p class="text-[11px] text-slate-400">PDF (table-wali list, bill list, panchnama list etc.) ya photo/screenshot - dono chalte hain. Best results digital screenshot/PDF se aate hain; kaagaz ki photo bhi chalti hai, par kuch data galat/misplace ho sakta hai - scan ke baad cell par click karke seedha edit kar sakte hain.</p>
+                    <p class="text-[11px] text-amber-400 font-semibold">File AI Vision (jaise ChatGPT/Gemini) se padhi jaati hai - toolbar/ribbon/page header-footer khud hi ignore ho jaata hai. PDF me agar table ek se zyada page me continue ho rahi ho, to use ek hi continuous table maan kar jodti hai.</p>
+                </div>
+                <img id="scanFilePreviewThumb" class="hidden w-full rounded-xl border border-slate-800 max-h-40 object-contain bg-slate-950" alt="Preview">
+                <div id="scanFilePdfBadge" class="hidden text-center text-xs font-bold text-violet-300 bg-violet-950/50 border border-violet-700/50 rounded-lg py-2">📄 PDF file selected</div>
+                <button id="scanBtn" onclick="startOcrScan()" disabled class="w-full bg-violet-600 hover:bg-violet-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold py-2.5 rounded-xl shadow flex items-center justify-center gap-2 text-xs">
+                    <span class="leading-none">🔍</span> Scan (AI Vision)
+                </button>
+                <div id="ocrProgressWrap" class="hidden space-y-1.5">
+                    <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+                        <div id="ocrProgressFill" class="h-full bg-violet-500 transition-all duration-200" style="width:2%"></div>
+                    </div>
+                    <p id="ocrProgressText" class="text-[10px] font-semibold text-slate-400 text-center">Scanning...</p>
+                </div>
+            </div>
+
+            <div id="mergedModeNotice" class="hidden bg-slate-900 border border-blue-500/50 rounded-2xl p-5 space-y-2 shadow-xl">
+                <h2 class="text-sm font-bold text-blue-400 flex items-center gap-2">
+                    <span class="text-lg leading-none">🧩</span> Merged Layout Detected
+                </h2>
+                <p class="text-[11px] text-slate-400 leading-relaxed">This file has merged/multi-level cells (such as a section title bar, multi-row header, merged total row). So the Header Row and Column Remove options are not available here - the table will be exported directly, keeping the full merge structure exactly as in the file.</p>
+            </div>
+
+            <div id="headerRowCard" class="hidden bg-slate-900 border border-amber-500/50 rounded-2xl p-5 space-y-3 shadow-xl">
+                <h2 class="text-sm font-bold text-amber-400 flex items-center gap-2">
+                    <span class="text-lg leading-none">📋</span> Step 2: Header Row
+                </h2>
+                <label class="block text-xs font-semibold text-slate-400">Which row is the header? (Default: Row 1)</label>
+                <input type="number" id="headerRowInput" value="1" min="1" max="50" onchange="reprocessScannedRows()" class="w-full bg-slate-950 border border-amber-500/50 rounded-lg p-2 text-xs text-slate-200 font-bold text-center">
+            </div>
+
+            <div id="columnsCard" class="hidden bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3 shadow-xl">
+                <h2 class="text-sm font-bold text-blue-400 flex items-center gap-2">
+                    <span class="text-lg leading-none">🚫</span> Step 3: Column Remove
+                </h2>
+                <p class="text-[10px] text-slate-400">Untick any column you do NOT want in the export.</p>
+                <div id="columnCheckboxList" class="space-y-1.5 text-xs max-h-52 overflow-y-auto pr-1"></div>
+            </div>
+
+            <div id="styleCard" class="hidden bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3.5 shadow-xl">
+                <h2 class="text-sm font-bold text-violet-400 flex items-center gap-2">
+                    <span class="text-lg leading-none">🎨</span> Step 4: Header Color
+                </h2>
+                <select id="headerColorStyle" onchange="renderPreview()" class="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-xs text-slate-200">
+                    <option value="VIOLET" selected>Violet Purple (#7C3AED)</option>
+                    <option value="ROSE">Light Red / Rose (#F43F5E)</option>
+                    <option value="EMERALD">Emerald Dark Green (#107C41)</option>
+                    <option value="NAVY">Classic Navy Blue (#1F4E78)</option>
+                    <option value="CHARCOAL">Charcoal Dark (#2D3748)</option>
+                    <option value="MAROON">Deep Maroon (#800020)</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="lg:col-span-8 flex flex-col space-y-4">
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                <div class="bg-slate-900 border border-slate-800 rounded-xl p-3 text-center shadow">
+                    <p class="text-[10px] text-slate-400 uppercase font-semibold">Rows Detected</p>
+                    <p id="statTotalRows" class="text-lg font-bold text-white mt-1">0</p>
+                </div>
+                <div class="bg-slate-900 border border-slate-800 rounded-xl p-3 text-center shadow">
+                    <p class="text-[10px] text-slate-400 uppercase font-semibold">Columns Detected</p>
+                    <p id="statTotalCols" class="text-lg font-bold text-violet-400 mt-1">0</p>
+                </div>
+                <div class="bg-slate-900 border border-slate-800 rounded-xl p-3 text-center shadow col-span-2 sm:col-span-1">
+                    <p class="text-[10px] text-slate-400 uppercase font-semibold">Source</p>
+                    <p id="statConfidence" class="text-lg font-bold text-blue-400 mt-1">-</p>
+                </div>
+            </div>
+
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl flex-grow flex flex-col shadow-2xl overflow-hidden min-h-[500px]">
+                <div class="bg-slate-950 border-b border-slate-800 px-4 py-3 flex justify-between items-center flex-wrap gap-2">
+                    <span class="text-xs font-bold text-violet-400">Scanned Preview (if any text is wrong, click directly on the cell to edit it)</span>
+                    <span id="previewRecordCount" class="text-[11px] text-slate-400">No file scanned yet</span>
+                </div>
+                <div id="tabContentData" class="flex-grow p-4 overflow-auto">
+                    <div id="emptyState" class="h-full flex flex-col items-center justify-center text-slate-500 py-20 text-center px-6">
+                        <span class="text-4xl mb-3 opacity-40 leading-none block">📎</span>
+                        <p class="text-sm">Upload a PDF or photo and press "Scan" - the Live Preview will appear here</p>
+                    </div>
+                    <div id="dataPreviewTableWrapper" class="hidden overflow-x-auto">
+                        <table id="dataPreviewTable" class="w-full text-left text-xs border-collapse"></table>
+                    </div>
+                </div>
+                <div class="bg-slate-950 border-t border-slate-800 px-4 py-3 flex justify-end gap-2 flex-wrap">
+                    <button id="exportExcelBtn" onclick="exportScannedExcel()" disabled class="bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 disabled:cursor-not-allowed active:scale-95 text-white font-bold py-2.5 px-5 rounded-xl shadow-lg transition duration-150 flex items-center gap-2 text-xs">
+                        <span class="text-lg leading-none">⬇️</span>
+                        <span>Download Excel (.xlsx)</span>
+                    </button>
+                    <button id="exportPdfBtn" onclick="exportScannedPdf()" disabled class="bg-red-600 hover:bg-red-500 disabled:opacity-40 disabled:cursor-not-allowed active:scale-95 text-white font-bold py-2.5 px-5 rounded-xl shadow-lg transition duration-150 flex items-center gap-2 text-xs">
+                        <span class="text-lg leading-none">📄</span>
+                        <span>Download PDF (.pdf)</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- =====================================================================
+         TAB 2: EXCEL -> PDF (PAGE SETUP)
+         Naya - poori tarah client-side (koi backend call nahi). Excel/CSV
+         file parse (SheetJS) karke, user ko page-setup (size/orientation/
+         title/header color) chunne dete hain, phir jsPDF+autoTable se
+         professional printable PDF banate hain.
+         ===================================================================== -->
+    <main id="pxlViewToPdf" class="max-w-7xl mx-auto px-4 py-6 sm:px-6 lg:px-8 flex-grow grid grid-cols-1 lg:grid-cols-12 gap-6 w-full hidden">
+        <div class="lg:col-span-4 space-y-5">
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4 shadow-xl">
+                <h2 class="text-sm font-bold text-red-400 flex items-center gap-2">
+                    <span class="text-lg leading-none">📊</span> Step 1: Upload Excel / CSV
+                </h2>
+                <div id="xlDropZone" onclick="document.getElementById('xlFileInput').click()" class="border-2 border-dashed border-slate-700 hover:border-red-500 bg-slate-950/60 transition-all rounded-xl p-5 text-center cursor-pointer space-y-2">
+                    <input type="file" id="xlFileInput" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleXlFileSelect(event)">
+                    <div class="inline-flex p-3 bg-slate-800 text-red-400 rounded-full">
+                        <span class="text-2xl leading-none">📊</span>
+                    </div>
+                    <p class="text-xs font-semibold text-slate-200" id="xlFileNameDisplay">Click here - select an Excel (.xlsx/.xls) or CSV file</p>
+                    <p class="text-[11px] text-slate-400">File browser me hi khulti hai, aage kisi server par nahi jaati.</p>
+                </div>
+                <div id="xlSheetPickerWrap" class="hidden space-y-2">
+                    <label class="block text-xs font-semibold text-slate-400">Sheet chunein (is file me ek se zyada sheet hai)</label>
+                    <select id="xlSheetPicker" onchange="xlLoadSheet(this.value)" class="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-xs text-slate-200"></select>
+                </div>
+            </div>
+
+            <div id="xlHeaderRowCard" class="hidden bg-slate-900 border border-amber-500/50 rounded-2xl p-5 space-y-3 shadow-xl">
+                <h2 class="text-sm font-bold text-amber-400 flex items-center gap-2">
+                    <span class="text-lg leading-none">📋</span> Step 2: Header Row
+                </h2>
+                <label class="block text-xs font-semibold text-slate-400">Which row is the header? (Default: Row 1)</label>
+                <input type="number" id="xlHeaderRowInput" value="1" min="1" max="50" onchange="xlReprocessRows()" class="w-full bg-slate-950 border border-amber-500/50 rounded-lg p-2 text-xs text-slate-200 font-bold text-center">
+            </div>
+
+            <div id="xlPageSetupCard" class="hidden bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3.5 shadow-xl">
+                <h2 class="text-sm font-bold text-red-400 flex items-center gap-2">
+                    <span class="text-lg leading-none">🖨️</span> Step 3: Page Setup
+                </h2>
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">Report Title (optional - PDF ke top par print hoga)</label>
+                    <input type="text" id="xlPdfTitle" placeholder="e.g. SEONI CIRCLE - CONSUMER LIST" class="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-xs text-slate-200">
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-400 mb-1">Page Size</label>
+                        <select id="xlPageSize" class="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-xs text-slate-200">
+                            <option value="a4" selected>A4</option>
+                            <option value="letter">Letter</option>
+                            <option value="legal">Legal</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-400 mb-1">Orientation</label>
+                        <select id="xlOrientation" class="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-xs text-slate-200">
+                            <option value="landscape" selected>Landscape</option>
+                            <option value="portrait">Portrait</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-400 mb-1">Font Size</label>
+                        <select id="xlFontSize" class="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-xs text-slate-200">
+                            <option value="7">Small (7pt)</option>
+                            <option value="8" selected>Medium (8pt)</option>
+                            <option value="10">Large (10pt)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-400 mb-1">Header Color</label>
+                        <select id="xlHeaderColorStyle" onchange="xlRenderPreview()" class="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-xs text-slate-200">
+                            <option value="VIOLET" selected>Violet Purple</option>
+                            <option value="ROSE">Light Red / Rose</option>
+                            <option value="EMERALD">Emerald Green</option>
+                            <option value="NAVY">Navy Blue</option>
+                            <option value="CHARCOAL">Charcoal Dark</option>
+                            <option value="MAROON">Deep Maroon</option>
+                        </select>
+                    </div>
+                </div>
+                <label class="flex items-center gap-2 text-[11px] font-semibold text-slate-300">
+                    <input type="checkbox" id="xlRepeatHeader" checked class="w-3.5 h-3.5 text-red-500 rounded bg-slate-900 border-slate-700">
+                    Repeat header row on every printed page
+                </label>
+            </div>
+
+            <div id="xlColumnsCard" class="hidden bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3 shadow-xl">
+                <h2 class="text-sm font-bold text-blue-400 flex items-center gap-2">
+                    <span class="text-lg leading-none">🚫</span> Step 4: Column Remove
+                </h2>
+                <p class="text-[10px] text-slate-400">Untick any column you do NOT want in the PDF.</p>
+                <div id="xlColumnCheckboxList" class="space-y-1.5 text-xs max-h-52 overflow-y-auto pr-1"></div>
+            </div>
+        </div>
+
+        <div class="lg:col-span-8 flex flex-col space-y-4">
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                <div class="bg-slate-900 border border-slate-800 rounded-xl p-3 text-center shadow">
+                    <p class="text-[10px] text-slate-400 uppercase font-semibold">Rows Loaded</p>
+                    <p id="xlStatTotalRows" class="text-lg font-bold text-white mt-1">0</p>
+                </div>
+                <div class="bg-slate-900 border border-slate-800 rounded-xl p-3 text-center shadow">
+                    <p class="text-[10px] text-slate-400 uppercase font-semibold">Columns Loaded</p>
+                    <p id="xlStatTotalCols" class="text-lg font-bold text-red-400 mt-1">0</p>
+                </div>
+                <div class="bg-slate-900 border border-slate-800 rounded-xl p-3 text-center shadow col-span-2 sm:col-span-1">
+                    <p class="text-[10px] text-slate-400 uppercase font-semibold">Sheet</p>
+                    <p id="xlStatSheetName" class="text-lg font-bold text-blue-400 mt-1">-</p>
+                </div>
+            </div>
+
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl flex-grow flex flex-col shadow-2xl overflow-hidden min-h-[500px]">
+                <div class="bg-slate-950 border-b border-slate-800 px-4 py-3 flex justify-between items-center flex-wrap gap-2">
+                    <span class="text-xs font-bold text-red-400">Preview (if any text is wrong, click directly on the cell to edit it)</span>
+                    <span id="xlPreviewRecordCount" class="text-[11px] text-slate-400">No file loaded yet</span>
+                </div>
+                <div id="xlTabContentData" class="flex-grow p-4 overflow-auto">
+                    <div id="xlEmptyState" class="h-full flex flex-col items-center justify-center text-slate-500 py-20 text-center px-6">
+                        <span class="text-4xl mb-3 opacity-40 leading-none block">📊</span>
+                        <p class="text-sm">Upload an Excel/CSV file - the preview will appear here</p>
+                    </div>
+                    <div id="xlDataPreviewTableWrapper" class="hidden overflow-x-auto">
+                        <table id="xlDataPreviewTable" class="w-full text-left text-xs border-collapse"></table>
+                    </div>
+                </div>
+                <div class="bg-slate-950 border-t border-slate-800 px-4 py-3 flex justify-end gap-2 flex-wrap">
+                    <button id="xlExportPdfBtn" onclick="xlExportPdf()" disabled class="bg-red-600 hover:bg-red-500 disabled:opacity-40 disabled:cursor-not-allowed active:scale-95 text-white font-bold py-2.5 px-5 rounded-xl shadow-lg transition duration-150 flex items-center gap-2 text-xs">
+                        <span class="text-lg leading-none">📄</span>
+                        <span>Download PDF (.pdf)</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        // Backend (Google Apps Script) URL - same backend jo baaki poori app aur
+        // "Image To Excel Converter" tool bhi use karte hain. Action "scanTableImage"
+        // Gemini Vision AI se seedha "padhta" hai - ab PDF documents ke liye bhi,
+        // sirf mime_type "application/pdf" bhejne se (backend khud prompt ke hisaab
+        // se image/PDF ke beech farq samajh leta hai).
+        const SCAN_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzaimPwzUYELgmujpaBbfByy0BcjOERA8e0mslNdbH5uUw2L6L24785obmdcpcDOc53Ww/exec";
+        const PDF_MAX_BYTES = 15 * 1024 * 1024; // 15 MB raw file - base64 inflates ~33%, Gemini/Apps Script limits ke andar rehne ke liye
+
+        let selectedScanFile = null;
+        let selectedScanIsPdf = false;
+
+        // ===== SIMPLE (non-merged) table mode =====
+        let rawScannedRows = [];
+        let detectedHeaders = [];
+        let cleanedDataRows = [];
+        let includedColumnIdx = [];
+
+        // ===== MERGED-LAYOUT mode =====
+        let isMergedMode = false;
+        let mergedGridCells = [];
+        let mergedTotalRows = 0;
+        let mergedTotalCols = 0;
+
+        const THEME_PALETTES = {
+            VIOLET: { hex: "7C3AED" },
+            ROSE: { hex: "F43F5E" },
+            EMERALD: { hex: "107C41" },
+            NAVY: { hex: "1F4E78" },
+            CHARCOAL: { hex: "2D3748" },
+            MAROON: { hex: "800020" }
+        };
+
+        function pxlSwitchTab(tab) {
+            const toExcelView = document.getElementById('pxlViewToExcel');
+            const toPdfView = document.getElementById('pxlViewToPdf');
+            const toExcelBtn = document.getElementById('pxlTabBtnToExcel');
+            const toPdfBtn = document.getElementById('pxlTabBtnToPdf');
+            if (tab === 'toPdf') {
+                toExcelView.classList.add('hidden');
+                toPdfView.classList.remove('hidden');
+                toExcelBtn.classList.remove('active');
+                toPdfBtn.classList.add('active');
+            } else {
+                toPdfView.classList.add('hidden');
+                toExcelView.classList.remove('hidden');
+                toPdfBtn.classList.remove('active');
+                toExcelBtn.classList.add('active');
+            }
+        }
+
+        function handleScanFileSelect(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const lowerName = file.name.toLowerCase();
+            const isPdf = lowerName.endsWith('.pdf') || file.type === 'application/pdf';
+            if (isPdf && file.size > PDF_MAX_BYTES) {
+                showScanStatusToast_('PDF bahut badi hai (limit ~15 MB) - chhoti/kam page wali PDF try kijiye');
+                event.target.value = '';
+                return;
+            }
+            selectedScanFile = file;
+            selectedScanIsPdf = isPdf;
+            document.getElementById('scanFileNameDisplay').textContent = file.name;
+            const thumb = document.getElementById('scanFilePreviewThumb');
+            const pdfBadge = document.getElementById('scanFilePdfBadge');
+            if (isPdf) {
+                thumb.classList.add('hidden');
+                pdfBadge.classList.remove('hidden');
+            } else {
+                pdfBadge.classList.add('hidden');
+                thumb.src = URL.createObjectURL(file);
+                thumb.classList.remove('hidden');
+            }
+            document.getElementById('scanBtn').disabled = false;
+        }
+
+        function showScanStatusToast_(message) {
+            const progressText = document.getElementById('ocrProgressText');
+            const progressWrap = document.getElementById('ocrProgressWrap');
+            progressWrap.classList.remove('hidden');
+            progressText.textContent = message;
+        }
+
+        function resizeImageToJpegDataUrl(file, maxDim) {
+            return new Promise((resolve, reject) => {
+                const img = new Image();
+                img.onload = () => {
+                    let { width, height } = img;
+                    if (width > maxDim || height > maxDim) {
+                        const scale = maxDim / Math.max(width, height);
+                        width = Math.round(width * scale);
+                        height = Math.round(height * scale);
+                    }
+                    const canvas = document.createElement('canvas');
+                    canvas.width = width;
+                    canvas.height = height;
+                    const ctx = canvas.getContext('2d');
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillRect(0, 0, width, height);
+                    ctx.drawImage(img, 0, 0, width, height);
+                    resolve(canvas.toDataURL('image/jpeg', 0.88));
+                };
+                img.onerror = () => reject(new Error('Image could not be loaded'));
+                img.src = URL.createObjectURL(file);
+            });
+        }
+
+        // PDF file ko seedha base64 me padhte hain (koi resize/compress nahi -
+        // PDF text/vector data hai, image jaisa resize karna sahi nahi hoga).
+        function readFileAsBase64_(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => {
+                    const result = String(reader.result || '');
+                    const base64 = result.split(',')[1] || '';
+                    resolve(base64);
+                };
+                reader.onerror = () => reject(new Error('File could not be read'));
+                reader.readAsDataURL(file);
+            });
+        }
+
+        function normalizeGridCell(raw, totalRows, totalCols) {
+            const row = Math.max(0, Math.min(totalRows - 1, Number(raw.row) || 0));
+            const col = Math.max(0, Math.min(totalCols - 1, Number(raw.col) || 0));
+            let rowSpan = Math.max(1, Number(raw.rowSpan) || 1);
+            let colSpan = Math.max(1, Number(raw.colSpan) || 1);
+            rowSpan = Math.min(rowSpan, totalRows - row);
+            colSpan = Math.min(colSpan, totalCols - col);
+            return {
+                row: row,
+                col: col,
+                rowSpan: rowSpan,
+                colSpan: colSpan,
+                text: String(raw.text === null || raw.text === undefined ? "" : raw.text),
+                header: !!raw.header
+            };
+        }
+
+        function fillGridGaps(cells, totalRows, totalCols) {
+            const occupied = Array.from({ length: totalRows }, () => new Array(totalCols).fill(false));
+            const kept = [];
+            cells.forEach((cell) => {
+                if (occupied[cell.row][cell.col]) return;
+                for (let r = cell.row; r < cell.row + cell.rowSpan; r++) {
+                    for (let c = cell.col; c < cell.col + cell.colSpan; c++) {
+                        occupied[r][c] = true;
+                    }
+                }
+                kept.push(cell);
+            });
+            for (let r = 0; r < totalRows; r++) {
+                for (let c = 0; c < totalCols; c++) {
+                    if (!occupied[r][c]) {
+                        kept.push({ row: r, col: c, rowSpan: 1, colSpan: 1, text: "", header: false });
+                        occupied[r][c] = true;
+                    }
+                }
+            }
+            return kept;
+        }
+
+        function gridCellsToRows(cells, totalRows, totalCols) {
+            const lookup = new Map();
+            cells.forEach((cell) => lookup.set(cell.row + "_" + cell.col, cell));
+            const rows = [];
+            for (let r = 0; r < totalRows; r++) {
+                const row = [];
+                for (let c = 0; c < totalCols; c++) {
+                    const cell = lookup.get(r + "_" + c);
+                    row.push(cell ? cell.text : "");
+                }
+                rows.push(row);
+            }
+            return rows;
+        }
+
+        async function startOcrScan() {
+            if (!selectedScanFile) return;
+            const scanBtn = document.getElementById('scanBtn');
+            const progressWrap = document.getElementById('ocrProgressWrap');
+            const progressFill = document.getElementById('ocrProgressFill');
+            const progressText = document.getElementById('ocrProgressText');
+            scanBtn.disabled = true;
+            progressWrap.classList.remove('hidden');
+            progressFill.style.width = '15%';
+            progressText.textContent = selectedScanIsPdf ? 'Preparing PDF...' : 'Preparing image...';
+
+            try {
+                let base64Data, mimeType;
+                if (selectedScanIsPdf) {
+                    base64Data = await readFileAsBase64_(selectedScanFile);
+                    mimeType = 'application/pdf';
+                } else {
+                    const dataUrl = await resizeImageToJpegDataUrl(selectedScanFile, 1800);
+                    base64Data = dataUrl.split(',')[1];
+                    mimeType = 'image/jpeg';
+                }
+
+                progressFill.style.width = '35%';
+                progressText.textContent = 'AI is reading the table (this will take a little time)...';
+
+                const response = await fetch(SCAN_SCRIPT_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+                    body: JSON.stringify({
+                        action: 'scanTableImage',
+                        image_base64: base64Data,
+                        mime_type: mimeType
+                    })
+                });
+                progressFill.style.width = '85%';
+                const responseText = await response.text();
+                let parsed = {};
+                try { parsed = JSON.parse(responseText || '{}'); } catch (_) { parsed = {}; }
+
+                if (!parsed || parsed.status !== 'success') {
+                    throw new Error(parsed && parsed.message ? parsed.message : ('Server error (HTTP ' + response.status + ')'));
+                }
+
+                const totalRows = Number(parsed.totalRows) || 0;
+                const totalCols = Number(parsed.totalCols) || 0;
+                const rawCells = Array.isArray(parsed.cells) ? parsed.cells : [];
+
+                document.getElementById('statConfidence').textContent = selectedScanIsPdf ? 'AI Vision (PDF)' : 'AI Vision (Photo)';
+
+                if (!totalRows || !totalCols || !rawCells.length) {
+                    progressText.textContent = 'No table data found - please try a clearer file';
+                    return;
+                }
+
+                const normalized = rawCells.map((c) => normalizeGridCell(c, totalRows, totalCols));
+                const cells = fillGridGaps(normalized, totalRows, totalCols);
+                const hasMerges = cells.some((c) => c.rowSpan > 1 || c.colSpan > 1);
+
+                if (hasMerges) {
+                    isMergedMode = true;
+                    mergedTotalRows = totalRows;
+                    mergedTotalCols = totalCols;
+                    mergedGridCells = cells;
+
+                    document.getElementById('mergedModeNotice').classList.remove('hidden');
+                    document.getElementById('headerRowCard').classList.add('hidden');
+                    document.getElementById('columnsCard').classList.add('hidden');
+                    const anyHeader = cells.some((c) => c.header);
+                    document.getElementById('styleCard').classList.toggle('hidden', !anyHeader);
+
+                    renderMergedGridPreview();
+                    document.getElementById('exportExcelBtn').disabled = false;
+                    document.getElementById('exportPdfBtn').disabled = false;
+                } else {
+                    isMergedMode = false;
+                    document.getElementById('mergedModeNotice').classList.add('hidden');
+                    rawScannedRows = gridCellsToRows(cells, totalRows, totalCols);
+                    document.getElementById('headerRowCard').classList.remove('hidden');
+                    document.getElementById('headerRowInput').value = 1;
+                    reprocessScannedRows();
+                }
+
+                progressFill.style.width = '100%';
+                progressText.textContent = 'Scan complete!';
+            } catch (error) {
+                progressText.textContent = 'Scan failed: ' + (error && error.message ? error.message : 'unknown error');
+            } finally {
+                scanBtn.disabled = false;
+            }
+        }
+
+        function reprocessScannedRows() {
+            if (!rawScannedRows.length) return;
+            const headerRowNumber = parseInt(document.getElementById('headerRowInput').value) || 1;
+            const headerRowIdx = Math.max(0, headerRowNumber - 1);
+            const maxCols = rawScannedRows.reduce((max, r) => Math.max(max, r.length), 0);
+            const padRow = (r) => {
+                const copy = r.slice(0, maxCols);
+                while (copy.length < maxCols) copy.push("");
+                return copy;
+            };
+            const paddedRows = rawScannedRows.map(padRow);
+
+            detectedHeaders = (paddedRows[headerRowIdx] || []).map((h, idx) => String(h).trim() || `Col_${idx + 1}`);
+            cleanedDataRows = paddedRows.slice(headerRowIdx + 1);
+
+            if (!includedColumnIdx.length || includedColumnIdx.length !== detectedHeaders.length) {
+                includedColumnIdx = detectedHeaders.map((_, idx) => idx);
+            }
+
+            document.getElementById('statTotalRows').textContent = cleanedDataRows.length.toLocaleString('en-IN');
+            document.getElementById('statTotalCols').textContent = detectedHeaders.length;
+            document.getElementById('previewRecordCount').textContent = `${cleanedDataRows.length.toLocaleString('en-IN')} Rows Scanned`;
+
+            renderColumnCheckboxes();
+            renderScannedPreview();
+            document.getElementById('columnsCard').classList.remove('hidden');
+            document.getElementById('styleCard').classList.remove('hidden');
+            document.getElementById('exportExcelBtn').disabled = false;
+            document.getElementById('exportPdfBtn').disabled = false;
+        }
+
+        function renderColumnCheckboxes() {
+            const box = document.getElementById('columnCheckboxList');
+            box.innerHTML = detectedHeaders.map((h, idx) => `
+                <label class="flex items-center space-x-2 cursor-pointer bg-slate-950/60 p-1.5 rounded-lg border border-slate-800">
+                    <input type="checkbox" ${includedColumnIdx.includes(idx) ? 'checked' : ''} onchange="toggleColumn(${idx}, this.checked)" class="w-3.5 h-3.5 text-violet-500 rounded bg-slate-900 border-slate-700">
+                    <span class="text-slate-200 font-medium truncate">${escapeHtmlLocal(h)}</span>
+                </label>
+            `).join("");
+        }
+
+        function toggleColumn(idx, checked) {
+            if (checked) {
+                if (!includedColumnIdx.includes(idx)) includedColumnIdx.push(idx);
+            } else {
+                includedColumnIdx = includedColumnIdx.filter((i) => i !== idx);
+            }
+            includedColumnIdx.sort((a, b) => a - b);
+            renderScannedPreview();
+        }
+
+        function escapeHtmlLocal(value) {
+            return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+        }
+
+        function renderPreview() {
+            if (isMergedMode) {
+                renderMergedGridPreview();
+            } else {
+                renderScannedPreview();
+            }
+        }
+
+        function renderScannedPreview() {
+            const table = document.getElementById('dataPreviewTable');
+            table.classList.remove('merged-grid-table');
+            document.getElementById('emptyState').classList.add('hidden');
+            document.getElementById('dataPreviewTableWrapper').classList.remove('hidden');
+
+            const visibleHeaders = includedColumnIdx.map((idx) => detectedHeaders[idx]);
+            let html = `<thead><tr class="bg-violet-600 text-white font-bold">` +
+                visibleHeaders.map((h) => `<th class="p-2.5 whitespace-nowrap">${escapeHtmlLocal(h)}</th>`).join('') + `</tr></thead><tbody>` +
+                cleanedDataRows.slice(0, 200).map((r, rIdx) => `<tr class="${rIdx % 2 === 0 ? 'bg-slate-900/50' : 'bg-slate-900/90'} border-b border-slate-800/60">` +
+                    includedColumnIdx.map((cIdx) => `<td class="p-2 whitespace-nowrap" contenteditable="true" onblur="editScannedCell(${rIdx}, ${cIdx}, this.innerText)">${escapeHtmlLocal(r[cIdx] ?? '')}</td>`).join('') + `</tr>`).join('') + `</tbody>`;
+            table.innerHTML = html;
+        }
+
+        function editScannedCell(rowIdx, colIdx, newValue) {
+            if (!cleanedDataRows[rowIdx]) return;
+            cleanedDataRows[rowIdx][colIdx] = String(newValue || "").trim();
+        }
+
+        function renderMergedGridPreview() {
+            const table = document.getElementById('dataPreviewTable');
+            table.classList.add('merged-grid-table');
+            document.getElementById('emptyState').classList.add('hidden');
+            document.getElementById('dataPreviewTableWrapper').classList.remove('hidden');
+
+            const themeKey = document.getElementById('headerColorStyle') ? document.getElementById('headerColorStyle').value : 'VIOLET';
+            const themeObj = THEME_PALETTES[themeKey] || THEME_PALETTES.VIOLET;
+
+            const lookup = new Map();
+            mergedGridCells.forEach((cell) => lookup.set(cell.row + "_" + cell.col, cell));
+            const occupied = Array.from({ length: mergedTotalRows }, () => new Array(mergedTotalCols).fill(false));
+
+            let html = '<tbody>';
+            for (let r = 0; r < mergedTotalRows; r++) {
+                html += '<tr>';
+                for (let c = 0; c < mergedTotalCols; c++) {
+                    if (occupied[r][c]) continue;
+                    const cell = lookup.get(r + "_" + c);
+                    if (!cell) continue;
+                    for (let rr = r; rr < r + cell.rowSpan; rr++) {
+                        for (let cc = c; cc < c + cell.colSpan; cc++) {
+                            occupied[rr][cc] = true;
+                        }
+                    }
+                    const bandClass = r % 2 === 0 ? 'bg-slate-900/50' : 'bg-slate-900/90';
+                    const cellStyle = cell.header
+                        ? `background:#${themeObj.hex}; color:#ffffff; font-weight:700; text-align:center;`
+                        : '';
+                    html += `<td class="p-2 text-xs whitespace-nowrap ${cell.header ? '' : bandClass}" style="${cellStyle}" rowspan="${cell.rowSpan}" colspan="${cell.colSpan}" contenteditable="true" onblur="editMergedCell(${r}, ${c}, this.innerText)">${escapeHtmlLocal(cell.text)}</td>`;
+                }
+                html += '</tr>';
+            }
+            html += '</tbody>';
+            table.innerHTML = html;
+
+            document.getElementById('statTotalRows').textContent = mergedTotalRows.toLocaleString('en-IN');
+            document.getElementById('statTotalCols').textContent = mergedTotalCols;
+            document.getElementById('previewRecordCount').textContent = `${mergedTotalRows} x ${mergedTotalCols} Merged Grid Scanned`;
+        }
+
+        function editMergedCell(row, col, newValue) {
+            const cell = mergedGridCells.find((c) => c.row === row && c.col === col);
+            if (!cell) return;
+            cell.text = String(newValue || "").trim();
+        }
+
+        async function exportScannedExcel() {
+            if (isMergedMode) {
+                return exportMergedGridExcel();
+            }
+            if (!detectedHeaders.length) return;
+            const themeKey = document.getElementById('headerColorStyle').value;
+            const themeObj = THEME_PALETTES[themeKey] || THEME_PALETTES.VIOLET;
+
+            const visibleHeaders = includedColumnIdx.map((idx) => detectedHeaders[idx]);
+            const visibleRows = cleanedDataRows.map((r) => includedColumnIdx.map((idx) => r[idx] ?? ""));
+            const fullDataMatrix = [visibleHeaders, ...visibleRows];
+
+            const wsData = XLSX.utils.aoa_to_sheet(fullDataMatrix);
+
+            const colWidths = visibleHeaders.map((headerText, colIdx) => {
+                let maxLen = String(headerText || '').length;
+                visibleRows.slice(0, 200).forEach((row) => {
+                    const cellLen = String(row[colIdx] || '').length;
+                    if (cellLen > maxLen) maxLen = cellLen;
+                });
+                return { wch: Math.min(Math.max(maxLen + 5, 14), 50) };
+            });
+            wsData['!cols'] = colWidths;
+
+            const range = XLSX.utils.decode_range(wsData['!ref']);
+            wsData['!autofilter'] = { ref: `A1:${XLSX.utils.encode_col(range.e.c)}1` };
+            wsData['!views'] = [{ state: 'frozen', xSplit: 0, ySplit: 1 }];
+
+            for (let R = range.s.r; R <= range.e.r; ++R) {
+                for (let C = range.s.c; C <= range.e.c; ++C) {
+                    const addr = XLSX.utils.encode_cell({ r: R, c: C });
+                    if (!wsData[addr]) wsData[addr] = { t: 's', v: '' };
+                    const cell = wsData[addr];
+                    cell.s = cell.s || {};
+                    if (R === 0) {
+                        cell.s.fill = { patternType: "solid", fgColor: { rgb: themeObj.hex } };
+                        cell.s.font = { name: "Calibri", sz: 11, bold: true, color: { rgb: "FFFFFF" } };
+                        cell.s.alignment = { horizontal: "center", vertical: "center" };
+                    } else {
+                        cell.s.font = { name: "Calibri", sz: 10 };
+                        if (R % 2 === 0) cell.s.fill = { patternType: "solid", fgColor: { rgb: "F8FAFC" } };
+                    }
+                    cell.s.border = { top: { style: "thin", color: { rgb: "000000" } }, bottom: { style: "thin", color: { rgb: "000000" } }, left: { style: "thin", color: { rgb: "000000" } }, right: { style: "thin", color: { rgb: "000000" } } };
+                }
+            }
+
+            wsData['!margins'] = { left: 0.3, right: 0.3, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 };
+
+            const wb = XLSX.utils.book_new();
+            const sheetName = "Scanned Data";
+            XLSX.utils.book_append_sheet(wb, wsData, sheetName);
+            wb.Workbook = wb.Workbook || {};
+            wb.Workbook.Names = wb.Workbook.Names || [];
+            wb.Workbook.Names.push({ Name: "_xlnm.Print_Titles", Sheet: 0, Ref: `'${sheetName}'!$1:$1` });
+
+            const fileName = `PDF_To_Excel_${new Date().toISOString().slice(0,10)}.xlsx`;
+
+            try {
+                const wbout = XLSX.write(wb, { bookType: "xlsx", type: "array" });
+                const zip = await JSZip.loadAsync(wbout);
+                const sheetPath = "xl/worksheets/sheet1.xml";
+                const sheetFile = zip.file(sheetPath);
+                if (sheetFile) {
+                    let sheetXml = await sheetFile.async("string");
+                    sheetXml = sheetXml.replace(/(<worksheet[^>]*>)/, '$1<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>');
+                    sheetXml = sheetXml.replace(
+                        /<sheetView([^>]*)\/>/,
+                        '<sheetView$1><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A2" sqref="A2"/></sheetView>'
+                    );
+                    if (sheetXml.indexOf("<pageMargins") > -1) {
+                        sheetXml = sheetXml.replace(/(<pageMargins[^>]*\/>)/, '$1<pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/>');
+                    } else {
+                        sheetXml = sheetXml.replace(/(<\/sheetData>)/, '$1<pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/>');
+                    }
+                    zip.file(sheetPath, sheetXml);
+                }
+                const outBlob = await zip.generateAsync({ type: "blob", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+                const downloadUrl = URL.createObjectURL(outBlob);
+                const link = document.createElement("a");
+                link.href = downloadUrl;
+                link.download = fileName;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                setTimeout(() => URL.revokeObjectURL(downloadUrl), 4000);
+            } catch (error) {
+                XLSX.writeFile(wb, fileName);
+            }
+        }
+
+        function hexToRgbLocal(hex) {
+            const clean = String(hex || "").replace("#", "");
+            const num = parseInt(clean, 16);
+            return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+        }
+
+        function exportScannedPdf() {
+            if (isMergedMode) {
+                return exportMergedGridPdf();
+            }
+            if (!detectedHeaders.length) return;
+            if (!window.jspdf || !window.jspdf.jsPDF) {
+                alert("PDF library could not be loaded - please check your internet connection and reload the page.");
+                return;
+            }
+            const themeKey = document.getElementById('headerColorStyle').value;
+            const themeObj = THEME_PALETTES[themeKey] || THEME_PALETTES.VIOLET;
+            const headerRgb = hexToRgbLocal(themeObj.hex);
+
+            const visibleHeaders = includedColumnIdx.map((idx) => detectedHeaders[idx]);
+            const visibleRows = cleanedDataRows.map((r) => includedColumnIdx.map((idx) => String(r[idx] ?? "")));
+
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "a4" });
+
+            doc.autoTable({
+                head: [visibleHeaders],
+                body: visibleRows,
+                theme: "grid",
+                styles: {
+                    font: "helvetica",
+                    fontSize: 8,
+                    cellPadding: 4,
+                    lineWidth: 0.5,
+                    lineColor: [0, 0, 0],
+                    overflow: "linebreak",
+                    valign: "middle"
+                },
+                headStyles: {
+                    fillColor: headerRgb,
+                    textColor: [255, 255, 255],
+                    fontStyle: "bold",
+                    halign: "center",
+                    lineWidth: 0.5,
+                    lineColor: [0, 0, 0]
+                },
+                alternateRowStyles: { fillColor: [248, 250, 252] },
+                margin: { top: 24, left: 18, right: 18, bottom: 18 },
+                tableWidth: "auto",
+                showHead: "everyPage",
+                horizontalPageBreak: false
+            });
+
+            const fileName = `PDF_To_Excel_${new Date().toISOString().slice(0,10)}.pdf`;
+            doc.save(fileName);
+        }
+
+        async function exportMergedGridExcel() {
+            if (!mergedGridCells.length) return;
+            const themeKey = document.getElementById('headerColorStyle') ? document.getElementById('headerColorStyle').value : 'VIOLET';
+            const themeObj = THEME_PALETTES[themeKey] || THEME_PALETTES.VIOLET;
+
+            const wsData = {};
+            const merges = [];
+            let maxR = 0;
+            let maxC = 0;
+
+            mergedGridCells.forEach((cell) => {
+                const addr = XLSX.utils.encode_cell({ r: cell.row, c: cell.col });
+                wsData[addr] = { t: 's', v: cell.text || '', s: {} };
+                wsData[addr].s.font = cell.header
+                    ? { name: "Calibri", sz: 11, bold: true, color: { rgb: "FFFFFF" } }
+                    : { name: "Calibri", sz: 10 };
+                if (cell.header) {
+                    wsData[addr].s.fill = { patternType: "solid", fgColor: { rgb: themeObj.hex } };
+                }
+                wsData[addr].s.alignment = { horizontal: "center", vertical: "center", wrapText: true };
+                wsData[addr].s.border = {
+                    top: { style: "thin", color: { rgb: "000000" } },
+                    bottom: { style: "thin", color: { rgb: "000000" } },
+                    left: { style: "thin", color: { rgb: "000000" } },
+                    right: { style: "thin", color: { rgb: "000000" } }
+                };
+                if (cell.rowSpan > 1 || cell.colSpan > 1) {
+                    merges.push({
+                        s: { r: cell.row, c: cell.col },
+                        e: { r: cell.row + cell.rowSpan - 1, c: cell.col + cell.colSpan - 1 }
+                    });
+                }
+                maxR = Math.max(maxR, cell.row + cell.rowSpan - 1);
+                maxC = Math.max(maxC, cell.col + cell.colSpan - 1);
+            });
+
+            wsData['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: maxR, c: maxC } });
+            wsData['!merges'] = merges;
+            wsData['!cols'] = Array.from({ length: maxC + 1 }, () => ({ wch: 16 }));
+            wsData['!margins'] = { left: 0.3, right: 0.3, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 };
+
+            const wb = XLSX.utils.book_new();
+            const sheetName = "Scanned Data";
+            XLSX.utils.book_append_sheet(wb, wsData, sheetName);
+
+            const fileName = `PDF_To_Excel_${new Date().toISOString().slice(0,10)}.xlsx`;
+
+            try {
+                const wbout = XLSX.write(wb, { bookType: "xlsx", type: "array" });
+                const zip = await JSZip.loadAsync(wbout);
+                const sheetPath = "xl/worksheets/sheet1.xml";
+                const sheetFile = zip.file(sheetPath);
+                if (sheetFile) {
+                    let sheetXml = await sheetFile.async("string");
+                    sheetXml = sheetXml.replace(/(<worksheet[^>]*>)/, '$1<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>');
+                    if (sheetXml.indexOf("<pageMargins") > -1) {
+                        sheetXml = sheetXml.replace(/(<pageMargins[^>]*\/>)/, '$1<pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/>');
+                    } else {
+                        sheetXml = sheetXml.replace(/(<\/sheetData>)/, '$1<pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/>');
+                    }
+                    zip.file(sheetPath, sheetXml);
+                }
+                const outBlob = await zip.generateAsync({ type: "blob", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+                const downloadUrl = URL.createObjectURL(outBlob);
+                const link = document.createElement("a");
+                link.href = downloadUrl;
+                link.download = fileName;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                setTimeout(() => URL.revokeObjectURL(downloadUrl), 4000);
+            } catch (error) {
+                XLSX.writeFile(wb, fileName);
+            }
+        }
+
+        function exportMergedGridPdf() {
+            if (!mergedGridCells.length) return;
+            if (!window.jspdf || !window.jspdf.jsPDF) {
+                alert("PDF library could not be loaded - please check your internet connection and reload the page.");
+                return;
+            }
+            const themeKey = document.getElementById('headerColorStyle') ? document.getElementById('headerColorStyle').value : 'VIOLET';
+            const themeObj = THEME_PALETTES[themeKey] || THEME_PALETTES.VIOLET;
+            const headerRgb = hexToRgbLocal(themeObj.hex);
+
+            const lookup = new Map();
+            mergedGridCells.forEach((cell) => lookup.set(cell.row + "_" + cell.col, cell));
+            const occupied = Array.from({ length: mergedTotalRows }, () => new Array(mergedTotalCols).fill(false));
+
+            const body = [];
+            for (let r = 0; r < mergedTotalRows; r++) {
+                const rowArr = [];
+                for (let c = 0; c < mergedTotalCols; c++) {
+                    if (occupied[r][c]) continue;
+                    const cell = lookup.get(r + "_" + c);
+                    if (!cell) continue;
+                    for (let rr = r; rr < r + cell.rowSpan; rr++) {
+                        for (let cc = c; cc < c + cell.colSpan; cc++) {
+                            occupied[rr][cc] = true;
+                        }
+                    }
+                    const cellDef = { content: cell.text || '' };
+                    if (cell.rowSpan > 1) cellDef.rowSpan = cell.rowSpan;
+                    if (cell.colSpan > 1) cellDef.colSpan = cell.colSpan;
+                    if (cell.header) {
+                        cellDef.styles = { fillColor: headerRgb, textColor: [255, 255, 255], fontStyle: 'bold', halign: 'center' };
+                    }
+                    rowArr.push(cellDef);
+                }
+                body.push(rowArr);
+            }
+
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "a4" });
+
+            doc.autoTable({
+                body: body,
+                theme: "grid",
+                styles: {
+                    font: "helvetica",
+                    fontSize: 7,
+                    cellPadding: 3,
+                    lineWidth: 0.5,
+                    lineColor: [0, 0, 0],
+                    overflow: "linebreak",
+                    valign: "middle",
+                    halign: "center"
+                },
+                margin: { top: 24, left: 18, right: 18, bottom: 18 },
+                tableWidth: "auto",
+                horizontalPageBreak: false
+            });
+
+            const fileName = `PDF_To_Excel_${new Date().toISOString().slice(0,10)}.pdf`;
+            doc.save(fileName);
+        }
+
+        // =====================================================================
+        // TAB 2: EXCEL -> PDF (client-side only, no backend call)
+        // =====================================================================
+
+        let xlWorkbook = null;
+        let xlRawRows = [];
+        let xlDetectedHeaders = [];
+        let xlCleanedDataRows = [];
+        let xlIncludedColumnIdx = [];
+
+        function handleXlFileSelect(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            document.getElementById('xlFileNameDisplay').textContent = file.name;
+            const isCsv = file.name.toLowerCase().endsWith('.csv');
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    xlWorkbook = isCsv
+                        ? XLSX.read(String(e.target.result || ''), { type: 'string' })
+                        : XLSX.read(e.target.result, { type: 'array' });
+                    const sheetNames = xlWorkbook.SheetNames || [];
+                    if (!sheetNames.length) throw new Error('No sheet found in this file');
+                    const picker = document.getElementById('xlSheetPicker');
+                    picker.innerHTML = sheetNames.map((name) => `<option value="${escapeHtmlLocal(name)}">${escapeHtmlLocal(name)}</option>`).join('');
+                    document.getElementById('xlSheetPickerWrap').classList.toggle('hidden', sheetNames.length < 2);
+                    xlLoadSheet(sheetNames[0]);
+                } catch (error) {
+                    alert('File could not be read: ' + (error && error.message ? error.message : 'unknown error'));
+                }
+            };
+            reader.onerror = () => alert('File could not be read');
+            if (isCsv) reader.readAsText(file); else reader.readAsArrayBuffer(file);
+        }
+
+        function xlLoadSheet(sheetName) {
+            if (!xlWorkbook || !xlWorkbook.Sheets[sheetName]) return;
+            const ws = xlWorkbook.Sheets[sheetName];
+            const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "", raw: false });
+            xlRawRows = rows.map((r) => r.map((v) => String(v ?? "")));
+            document.getElementById('xlStatSheetName').textContent = sheetName;
+            document.getElementById('xlHeaderRowCard').classList.remove('hidden');
+            document.getElementById('xlHeaderRowInput').value = 1;
+            xlReprocessRows();
+        }
+
+        function xlReprocessRows() {
+            if (!xlRawRows.length) return;
+            const headerRowNumber = parseInt(document.getElementById('xlHeaderRowInput').value) || 1;
+            const headerRowIdx = Math.max(0, headerRowNumber - 1);
+            const maxCols = xlRawRows.reduce((max, r) => Math.max(max, r.length), 0);
+            const padRow = (r) => {
+                const copy = r.slice(0, maxCols);
+                while (copy.length < maxCols) copy.push("");
+                return copy;
+            };
+            const paddedRows = xlRawRows.map(padRow);
+
+            xlDetectedHeaders = (paddedRows[headerRowIdx] || []).map((h, idx) => String(h).trim() || `Col_${idx + 1}`);
+            xlCleanedDataRows = paddedRows.slice(headerRowIdx + 1);
+
+            if (!xlIncludedColumnIdx.length || xlIncludedColumnIdx.length !== xlDetectedHeaders.length) {
+                xlIncludedColumnIdx = xlDetectedHeaders.map((_, idx) => idx);
+            }
+
+            document.getElementById('xlStatTotalRows').textContent = xlCleanedDataRows.length.toLocaleString('en-IN');
+            document.getElementById('xlStatTotalCols').textContent = xlDetectedHeaders.length;
+            document.getElementById('xlPreviewRecordCount').textContent = `${xlCleanedDataRows.length.toLocaleString('en-IN')} Rows Loaded`;
+
+            xlRenderColumnCheckboxes();
+            xlRenderPreview();
+            document.getElementById('xlColumnsCard').classList.remove('hidden');
+            document.getElementById('xlPageSetupCard').classList.remove('hidden');
+            document.getElementById('xlExportPdfBtn').disabled = false;
+        }
+
+        function xlRenderColumnCheckboxes() {
+            const box = document.getElementById('xlColumnCheckboxList');
+            box.innerHTML = xlDetectedHeaders.map((h, idx) => `
+                <label class="flex items-center space-x-2 cursor-pointer bg-slate-950/60 p-1.5 rounded-lg border border-slate-800">
+                    <input type="checkbox" ${xlIncludedColumnIdx.includes(idx) ? 'checked' : ''} onchange="xlToggleColumn(${idx}, this.checked)" class="w-3.5 h-3.5 text-red-500 rounded bg-slate-900 border-slate-700">
+                    <span class="text-slate-200 font-medium truncate">${escapeHtmlLocal(h)}</span>
+                </label>
+            `).join("");
+        }
+
+        function xlToggleColumn(idx, checked) {
+            if (checked) {
+                if (!xlIncludedColumnIdx.includes(idx)) xlIncludedColumnIdx.push(idx);
+            } else {
+                xlIncludedColumnIdx = xlIncludedColumnIdx.filter((i) => i !== idx);
+            }
+            xlIncludedColumnIdx.sort((a, b) => a - b);
+            xlRenderPreview();
+        }
+
+        function xlRenderPreview() {
+            const table = document.getElementById('xlDataPreviewTable');
+            document.getElementById('xlEmptyState').classList.add('hidden');
+            document.getElementById('xlDataPreviewTableWrapper').classList.remove('hidden');
+
+            const themeKey = document.getElementById('xlHeaderColorStyle') ? document.getElementById('xlHeaderColorStyle').value : 'VIOLET';
+            const themeObj = THEME_PALETTES[themeKey] || THEME_PALETTES.VIOLET;
+
+            const visibleHeaders = xlIncludedColumnIdx.map((idx) => xlDetectedHeaders[idx]);
+            let html = `<thead><tr style="background:#${themeObj.hex};" class="text-white font-bold">` +
+                visibleHeaders.map((h) => `<th class="p-2.5 whitespace-nowrap">${escapeHtmlLocal(h)}</th>`).join('') + `</tr></thead><tbody>` +
+                xlCleanedDataRows.slice(0, 200).map((r, rIdx) => `<tr class="${rIdx % 2 === 0 ? 'bg-slate-900/50' : 'bg-slate-900/90'} border-b border-slate-800/60">` +
+                    xlIncludedColumnIdx.map((cIdx) => `<td class="p-2 whitespace-nowrap" contenteditable="true" onblur="xlEditCell(${rIdx}, ${cIdx}, this.innerText)">${escapeHtmlLocal(r[cIdx] ?? '')}</td>`).join('') + `</tr>`).join('') + `</tbody>`;
+            table.innerHTML = html;
+        }
+
+        function xlEditCell(rowIdx, colIdx, newValue) {
+            if (!xlCleanedDataRows[rowIdx]) return;
+            xlCleanedDataRows[rowIdx][colIdx] = String(newValue || "").trim();
+        }
+
+        function xlExportPdf() {
+            if (!xlDetectedHeaders.length) return;
+            if (!window.jspdf || !window.jspdf.jsPDF) {
+                alert("PDF library could not be loaded - please check your internet connection and reload the page.");
+                return;
+            }
+            const themeKey = document.getElementById('xlHeaderColorStyle').value;
+            const themeObj = THEME_PALETTES[themeKey] || THEME_PALETTES.VIOLET;
+            const headerRgb = hexToRgbLocal(themeObj.hex);
+            const pageSize = document.getElementById('xlPageSize').value;
+            const orientation = document.getElementById('xlOrientation').value;
+            const fontSize = parseInt(document.getElementById('xlFontSize').value) || 8;
+            const repeatHeader = document.getElementById('xlRepeatHeader').checked;
+            const titleText = String(document.getElementById('xlPdfTitle').value || '').trim();
+
+            const visibleHeaders = xlIncludedColumnIdx.map((idx) => xlDetectedHeaders[idx]);
+            const visibleRows = xlCleanedDataRows.map((r) => xlIncludedColumnIdx.map((idx) => String(r[idx] ?? "")));
+
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF({ orientation: orientation, unit: "pt", format: pageSize });
+
+            let startY = 24;
+            if (titleText) {
+                doc.setFont("helvetica", "bold");
+                doc.setFontSize(fontSize + 6);
+                doc.setTextColor(0, 0, 0);
+                doc.text(titleText, 18, 22);
+                startY = 36;
+            }
+
+            doc.autoTable({
+                head: [visibleHeaders],
+                body: visibleRows,
+                startY: startY,
+                theme: "grid",
+                styles: {
+                    font: "helvetica",
+                    fontSize: fontSize,
+                    cellPadding: 4,
+                    lineWidth: 0.5,
+                    lineColor: [0, 0, 0],
+                    overflow: "linebreak",
+                    valign: "middle"
+                },
+                headStyles: {
+                    fillColor: headerRgb,
+                    textColor: [255, 255, 255],
+                    fontStyle: "bold",
+                    halign: "center",
+                    lineWidth: 0.5,
+                    lineColor: [0, 0, 0]
+                },
+                alternateRowStyles: { fillColor: [248, 250, 252] },
+                margin: { top: startY, left: 18, right: 18, bottom: 18 },
+                tableWidth: "auto",
+                showHead: repeatHeader ? "everyPage" : "firstPage",
+                horizontalPageBreak: false
+            });
+
+            const fileName = `Excel_To_PDF_${new Date().toISOString().slice(0,10)}.pdf`;
+            doc.save(fileName);
+        }
+    </script>
+</body>
+</html>
