@@ -1725,7 +1725,7 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
             const input = document.getElementById("pwd-input");
             const enteredPwd = String(input?.value || "");
             const level = pendingLevel;
-            const toolUploadLevels = ["EXCEL_TOOL_ADMIN", "PANCHNAMA_TOOL_ADMIN", "ARRANGE_EXCEL_TOOL_ADMIN", "IMAGE_TO_EXCEL_TOOL_ADMIN", "PDF_EXCEL_TOOL_ADMIN"];
+            const toolUploadLevels = ["EXCEL_TOOL_ADMIN", "PANCHNAMA_TOOL_ADMIN", "ARRANGE_EXCEL_TOOL_ADMIN", "PDF_EXCEL_TOOL_ADMIN"];
             let url = "", body = null;
             if (level === "FREEZE_ADMIN") { url = revenueFreezeTrackingScriptUrl; body = { action: "verifyFreezeAdmin", admin_password: enteredPwd }; }
             else if (level === "DATA_HEALTH") { url = revenueFreezeTrackingScriptUrl; body = { action: "verifyFreezeAdmin", admin_password: enteredPwd }; } // DATA HEALTH: Freeze Admin password
@@ -1766,7 +1766,6 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
                 if (level === "EXCEL_TOOL_ADMIN") { initExcelToolAdminUpload(); switchView("excel-tool-admin"); return; }
                 if (level === "PANCHNAMA_TOOL_ADMIN") { initPanchnamaToolAdminUpload(); switchView("panchnama-tool-admin"); return; }
                 if (level === "ARRANGE_EXCEL_TOOL_ADMIN") { initArrangeExcelToolAdminUpload(); switchView("arrange-excel-tool-admin"); return; }
-                if (level === "IMAGE_TO_EXCEL_TOOL_ADMIN") { initImageToExcelToolAdminUpload(); switchView("image-to-excel-tool-admin"); return; }
                 if (level === "PDF_EXCEL_TOOL_ADMIN") { initPdfExcelToolAdminUpload(); switchView("pdf-excel-tool-admin"); return; }
                 return;
             }
@@ -2071,103 +2070,6 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
                     }
                 } catch (error) {
                     console.log("ARRANGE EXCEL TOOL UPLOAD: failed -", error);
-                    if (statusBox) {
-                        statusBox.style.background = "#fff1f2";
-                        statusBox.style.color = "#991b1b";
-                        statusBox.innerText = "Upload failed: " + (error?.message || "network/unknown error");
-                    }
-                    showToast("Upload failed", false);
-                }
-            };
-            reader.readAsText(file);
-        }
-
-        // NEW FEATURE (2026-08-25): "Image To Excel Converter" tool - Arrange Excel
-        // File jaisa hi same flow (password-protected admin upload, generic backend
-        // action=uploadExternalToolHtml/getExternalToolHtml ko sirf
-        // tool_key="IMAGE_TO_EXCEL" se reuse kiya hai - koi naya .gs backend change
-        // nahi chahiye, isliye baaki koi bhi purana flow bilkul touch nahi hua).
-        function openImageToExcelToolAdminUpload() {
-            closeHeaderMenu();
-            askPassword("IMAGE_TO_EXCEL_TOOL_ADMIN");
-        }
-
-        function initImageToExcelToolAdminUpload() {
-            const fileInput = document.getElementById("image-to-excel-tool-html-input");
-            const filenameBox = document.getElementById("image-to-excel-tool-upload-filename");
-            const statusBox = document.getElementById("image-to-excel-tool-upload-status");
-            if (fileInput) fileInput.value = "";
-            if (filenameBox) filenameBox.innerText = "";
-            if (statusBox) statusBox.style.display = "none";
-        }
-
-        function handleImageToExcelToolHtmlUpload(event) {
-            const file = event?.target?.files?.[0];
-            if (!file) return;
-            const filenameBox = document.getElementById("image-to-excel-tool-upload-filename");
-            const statusBox = document.getElementById("image-to-excel-tool-upload-status");
-            if (filenameBox) filenameBox.innerText = file.name;
-            if (!file.name.toLowerCase().endsWith(".html")) {
-                if (statusBox) {
-                    statusBox.style.display = "block";
-                    statusBox.style.background = "#fff1f2";
-                    statusBox.style.color = "#991b1b";
-                    statusBox.innerText = "Please upload only an .html file";
-                }
-                return;
-            }
-            const reader = new FileReader();
-            reader.onload = async (e) => {
-                const htmlContent = String(e.target?.result || "");
-                if (!htmlContent.trim()) {
-                    if (statusBox) {
-                        statusBox.style.display = "block";
-                        statusBox.style.background = "#fff1f2";
-                        statusBox.style.color = "#991b1b";
-                        statusBox.innerText = "File is empty or could not be read";
-                    }
-                    return;
-                }
-                if (statusBox) {
-                    statusBox.style.display = "block";
-                    statusBox.style.background = "#eff6ff";
-                    statusBox.style.color = "#1d4ed8";
-                    statusBox.innerText = "Uploading...";
-                }
-                try {
-                    const payload = JSON.stringify({
-                        action: "uploadExternalToolHtml",
-                        tool_key: "IMAGE_TO_EXCEL",
-                        admin_password: toolUploadPasswordEntered,
-                        html: htmlContent,
-                        file_name: file.name
-                    });
-                    console.log("IMAGE TO EXCEL TOOL UPLOAD: starting, html length =", htmlContent.length, "payload length =", payload.length, "file =", file.name);
-                    const response = await fetchWithTimeout(revenueCollectionSubmitScriptUrl, {
-                        method: "POST",
-                        headers: { "Content-Type": "text/plain;charset=UTF-8" },
-                        body: payload
-                    }, 40000);
-                    const responseText = await response.text();
-                    console.log("IMAGE TO EXCEL TOOL UPLOAD: http status =", response.status, "body (first 300 chars) =", responseText.slice(0, 300));
-                    let parsed = {};
-                    let parseFailed = false;
-                    try { parsed = JSON.parse(responseText || "{}"); } catch (_) { parseFailed = true; }
-                    if (response.ok && parsed.status !== "error") {
-                        if (statusBox) {
-                            statusBox.style.background = "#ecfdf5";
-                            statusBox.style.color = "#047857";
-                            statusBox.innerText = "Image To Excel Converter tool updated - it will reflect in all DCs immediately";
-                        }
-                        showToast("Tool updated", true);
-                    } else {
-                        const detail = parsed.message
-                            ? parsed.message
-                            : (parseFailed ? `JSON not received from server (HTTP ${response.status}): ${responseText.slice(0, 150)}` : `HTTP ${response.status}`);
-                        throw new Error(detail);
-                    }
-                } catch (error) {
-                    console.log("IMAGE TO EXCEL TOOL UPLOAD: failed -", error);
                     if (statusBox) {
                         statusBox.style.background = "#fff1f2";
                         statusBox.style.color = "#991b1b";
@@ -21434,67 +21336,6 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
             }
         }
 
-        let imageToExcelToolOpening = false;
-        async function openImageToExcelTool() {
-            if (imageToExcelToolOpening) return;
-            imageToExcelToolOpening = true;
-            const btn = document.getElementById("image-to-excel-tool-open-btn");
-            const originalBtnText = btn ? btn.innerText : "Image To Excel Converter";
-            if (btn) {
-                btn.disabled = true;
-                btn.style.opacity = "0.65";
-                btn.style.pointerEvents = "none";
-                btn.innerText = "Opening...";
-            }
-            const restoreBtn = () => {
-                imageToExcelToolOpening = false;
-                if (!btn) return;
-                btn.disabled = false;
-                btn.style.opacity = "1";
-                btn.style.pointerEvents = "auto";
-                btn.innerText = originalBtnText;
-            };
-            try {
-                const newTab = window.open("", "_blank");
-                if (newTab) {
-                    try {
-                        newTab.document.write("<!DOCTYPE html><html><head><title>Image To Excel Converter - Loading...</title></head><body style=\"background:#0f172a; color:#e2e8f0; font-family:Arial,sans-serif; display:flex; align-items:center; justify-content:center; height:100vh; margin:0;\"><div style=\"text-align:center;\"><div style=\"font-size:1rem; font-weight:700;\">Loading Image To Excel Converter Tool...</div></div></body></html>");
-                        newTab.document.close();
-                    } catch (_) {}
-                } else {
-                    showToast("New tab could not be opened - please allow popups in the browser", false);
-                }
-                const baseUrl = window.location.href.split("#")[0].split("?")[0];
-                const toolUrl = baseUrl.replace(/[^/]*$/, "") + "image-to-excel.html";
-                try {
-                    const fetchUrl = `${revenueCollectionSubmitScriptUrl}?action=getExternalToolHtml&tool_key=IMAGE_TO_EXCEL&t=${Date.now()}`;
-                    const response = await fetchWithTimeout(fetchUrl, {}, 40000);
-                    const parsed = await response.json();
-                    if (parsed && parsed.status === "success" && parsed.html) {
-                        if (newTab && !newTab.closed) {
-                            newTab.document.open();
-                            newTab.document.write(scToolHtmlLocalCss_(parsed.html));
-                            newTab.document.close();
-                        } else {
-                            const blob = new Blob([scToolHtmlLocalCss_(parsed.html)], { type: "text/html" });
-                            window.open(URL.createObjectURL(blob), "_blank", "noopener");
-                        }
-                        return;
-                    }
-                    showToast("Latest tool could not be fetched, opening the old file", false);
-                } catch (_) {
-                    showToast("Latest tool could not be fetched, opening the old file", false);
-                }
-                if (newTab && !newTab.closed) {
-                    newTab.location.href = toolUrl;
-                } else {
-                    window.open(toolUrl, "_blank", "noopener");
-                }
-            } finally {
-                restoreBtn();
-            }
-        }
-
         // UPDATE 200 (2026-12-19, USER REQUEST): IVRS search ke "VIEW BILL" button ka link bhi
         // DC dashboard wale naye PRISM bill-download portal link se match karne ke liye badal diya
         // gaya hai (purana billing.mpez.co.in hata diya).
@@ -34954,7 +34795,6 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
                 if (id === "panchnama-tool") headerTitle = "PANCHNAMA";
                 if (id === "panchnama-tool-admin") headerTitle = "PANCHNAMA TEMPLATE";
                 if (id === "arrange-excel-tool-admin") headerTitle = "ARRANGE EXCEL FILE";
-                if (id === "image-to-excel-tool-admin") headerTitle = "IMAGE TO EXCEL CONVERTER";
                 if (id === "freeze-admin") headerTitle = "ADMIN FREEZE CONTROL";
                 if (id === "data-health") headerTitle = "DATA HEALTH REPORT";
                 if (id === "vr-download-log") headerTitle = "VR DOWNLOAD LOG";
@@ -35014,8 +34854,6 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
                 if (panchnamaToolAdminMenuItem) panchnamaToolAdminMenuItem.style.display = id === "subdn-chhapara" ? "block" : "none";
                 const arrangeExcelToolAdminMenuItem = document.getElementById("arrange-excel-tool-admin-header-menu-item");
                 if (arrangeExcelToolAdminMenuItem) arrangeExcelToolAdminMenuItem.style.display = id === "subdn-chhapara" ? "block" : "none";
-                const imageToExcelToolAdminMenuItem = document.getElementById("image-to-excel-tool-admin-header-menu-item");
-                if (imageToExcelToolAdminMenuItem) imageToExcelToolAdminMenuItem.style.display = id === "subdn-chhapara" ? "block" : "none";
                 const pdfExcelToolAdminMenuItem = document.getElementById("pdf-excel-tool-admin-header-menu-item");
                 if (pdfExcelToolAdminMenuItem) pdfExcelToolAdminMenuItem.style.display = id === "subdn-chhapara" ? "block" : "none";
                 const freezeAdminMenuItem = document.getElementById("freeze-admin-header-menu-item");
