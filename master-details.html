@@ -30,6 +30,11 @@ th,td{border:1px solid #e2e8f0;padding:5px 8px;text-align:left}
 th{position:sticky;top:0;background:#1e40af;color:#fff}
 tr.nf td{background:#fee2e2}
 .hide{display:none}
+.upload{border:3px dashed #ea580c;background:#fff7ed}
+.upload h2{margin:0 0 2px;font-size:16px;color:#c2410c}
+.upload p{margin:0 0 8px;color:#7c2d12;font-weight:700;font-size:12px}
+.upload input[type=file]{border:2px solid #ea580c;padding:14px;font-weight:700;background:#ffedd5;cursor:pointer}
+input[type=file]::file-selector-button{background:#ea580c;color:#fff;border:0;border-radius:6px;padding:7px 12px;font-weight:700;margin-right:10px;cursor:pointer}
 </style>
 </head>
 <body>
@@ -44,11 +49,12 @@ tr.nf td{background:#fee2e2}
     <div id="status"></div>
   </div>
   <div id="body" class="hide">
-    <div class="card">
-      <label class="t">OFFICE LIST (optional) - Excel / CSV with IVRS numbers, or paste IVRS numbers below</label>
+    <div class="card upload">
+      <h2>&#11014; UPLOAD YOUR OFFICE FILE HERE</h2>
+      <p>Excel (.xlsx) keeps its own colours and borders. Ticked columns are added after your last column.</p>
       <div class="row">
-        <div><input type="file" id="file" accept=".xlsx,.xls,.csv"></div>
-        <div><textarea id="paste" placeholder="Paste IVRS numbers here"></textarea></div>
+        <div><input type="file" id="file" accept=".xlsx,.xlsm,.xls,.csv"></div>
+        <div><textarea id="paste" placeholder="No file? Paste IVRS numbers here"></textarea></div>
       </div>
       <div class="row" style="margin-top:6px;align-items:flex-end">
         <div id="keybox" class="hide"><label class="t" for="key">IVRS COLUMN IN YOUR LIST</label><select id="key"></select></div>
@@ -57,6 +63,7 @@ tr.nf td{background:#fee2e2}
     </div>
     <div class="card">
       <label class="t">COLUMNS (tick the data you need)</label>
+      <div id="hint" style="margin-bottom:6px;color:#475569"></div>
       <button type="button" id="all">Select All</button> <button type="button" id="none">Clear All</button>
       <div id="cols"></div>
     </div>
@@ -68,6 +75,7 @@ tr.nf td{background:#fee2e2}
   </div>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script>
 "use strict";
 // Original developer: Akhilesh Patidar (AE) - Build signature: SC-AKP-2026
@@ -175,7 +183,7 @@ async function load(division) {
     headers = head; rows = all;
     hqIdx = headers.findIndex(function (h) { return norm(h) === "HQNAME"; });
     rows.forEach(function (row) { byIvrs.set(ivrsKey(row.slice(0, row.indexOf(SEP))), row); });
-    ticked = headers.map(function (_, i) { return i; });
+    ticked = [];
     var names = [];
     dcs.forEach(function (d) { if (empty.indexOf(d.name) < 0) names.push(d.name); });
     options($("dc"), "All DC", names);
@@ -242,24 +250,23 @@ function build(limit) {
       var key = ivrsKey(src[keyCol]);
       if (!key) return;
       var row = byIvrs.get(key), c = row ? cellsOf(row) : null;
-      if (c && !inFilter(c)) return;
-      if (!c && (dc || hq)) return;
       total++;
       if (c) found++; else notFound++;
       if (!limit || data.length < limit) {
         data.push([total].concat(list.head.map(function (_, i) { return src[i] === undefined ? "" : src[i]; }), [c ? "FOUND" : "NOT FOUND"],
-          ticked.map(function (i) { return c ? value(c, i) : ""; })));
+          ticked.map(function (i) { return c ? value(c, i) : "NOT FOUND"; })));
       }
     });
   } else {
-    head = ["S.NO"].concat(ticked.map(function (i) { return headers[i]; }));
+    var cols = ticked.length ? ticked : headers.map(function (_, i) { return i; });
+    head = ["S.NO"].concat(cols.map(function (i) { return headers[i]; }));
     for (var r = 0; r < rows.length; r++) {
       var c = null;
       if (dc || hq) { c = cellsOf(rows[r]); if (!inFilter(c)) continue; }
       total++;
       if (!limit || data.length < limit) {
         c = c || cellsOf(rows[r]);
-        data.push([total].concat(ticked.map(function (i) { return value(c, i); })));
+        data.push([total].concat(cols.map(function (i) { return value(c, i); })));
       }
     }
   }
@@ -268,6 +275,9 @@ function build(limit) {
 
 function render() {
   if (!rows.length) return;
+  $("dc").disabled = !!list;
+  $("hq").disabled = !!list || !$("dc").value;
+  $("hint").textContent = list ? "Tick the columns to add to your file." : "No tick = all columns are shown and downloaded.";
   var res = build(PREVIEW), table = $("table");
   table.innerHTML = "";
   var tr = table.insertRow();
@@ -279,16 +289,21 @@ function render() {
     d.forEach(function (v) { line.insertCell().textContent = v; });
   });
   var f = function (n) { return n.toLocaleString("en-IN"); };
-  $("summary").textContent = (list ? "Your list: " + f(res.total) + " | Found: " + f(res.found) + " | Not Found: " + f(res.notFound) +
-    ($("dc").value ? " (only consumers of the selected DC/HQ)" : "") : "Total consumers: " + f(res.total)) +
-    (res.total > PREVIEW ? " | Screen shows first " + PREVIEW + ", Excel has all" : "");
-  $("download").disabled = !res.total;
+  $("summary").textContent = (list ? "Your list: " + f(res.total) + " | Found: " + f(res.found) + " | Not Found: " + f(res.notFound)
+    : "Total consumers: " + f(res.total)) + (res.total > PREVIEW ? " | Screen shows first " + PREVIEW + ", Excel has all" : "");
+  $("download").disabled = !res.total || (!!list && !ticked.length);
+  $("download").textContent = list && !ticked.length ? "Tick columns to download" : "Download Excel";
 }
 
-function setList(table) {
+function setList(table, source) {
   // header row = first of the top 15 rows that names an IVRS / consumer number column
   var test = function (h) { h = String(h).trim(); return /ivrs/i.test(h) || (/(consumer|cosumer|consumar|con)[\s._-]*(no|number|num|id)\b/i.test(h) && !/name|mobile/i.test(h)); };
-  table = table.filter(function (r) { return r.some(function (v) { return String(v).trim() !== ""; }); });
+  var nums = [];
+  table = table.filter(function (r, i) {
+    var keep = r.some(function (v) { return String(v).trim() !== ""; });
+    if (keep) nums.push(i + 1);
+    return keep;
+  });
   var hi = -1, key = -1;
   for (var i = 0; i < Math.min(15, table.length) && hi < 0; i++) {
     var k = table[i].findIndex(test);
@@ -308,7 +323,7 @@ function setList(table) {
   }
   var head = [];
   for (var j = 0; j < width; j++) head.push((hi >= 0 && String(table[hi][j] == null ? "" : table[hi][j]).trim()) || "COLUMN " + (j + 1));
-  list = { head: head, rows: table.slice(hi + 1) };
+  list = { head: head, rows: table.slice(hi + 1), nums: nums.slice(hi + 1), headRow: hi >= 0 ? nums[hi] : 0, source: source };
   $("key").innerHTML = "";
   head.forEach(function (h, n) { $("key").add(new Option(h, n)); });
   $("key").value = key;
@@ -324,12 +339,26 @@ $("file").onchange = function () {
   var file = this.files[0];
   if (!file) return;
   $("paste").value = "";
+  list = null;
   var reader = new FileReader();
   reader.onload = function (e) {
     try {
-      if (/\.csv$/i.test(file.name)) { setList(parseCsv(new TextDecoder("utf-8").decode(e.target.result))); return; }
-      var wb = XLSX.read(new Uint8Array(e.target.result), { type: "array" });
-      setList(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: "" }));
+      var buf = e.target.result;
+      if (/\.csv$/i.test(file.name)) { setList(parseCsv(new TextDecoder("utf-8").decode(buf)), { name: file.name }); return; }
+      var bytes = new Uint8Array(buf);
+      var wb = XLSX.read(bytes, { type: "array", cellNF: true });
+      var ws = wb.Sheets[wb.SheetNames[0]];
+      // show dates as dates, not as Excel day numbers
+      Object.keys(ws).forEach(function (k) {
+        var cell = ws[k];
+        if (k.charAt(0) !== "!" && cell.t === "n" && cell.z && cell.w && XLSX.SSF.is_date(cell.z)) { cell.t = "s"; cell.v = cell.w; }
+      });
+      var range = XLSX.utils.decode_range(ws["!ref"] || "A1");
+      range.s = { r: 0, c: 0 };
+      var table = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: "", blankrows: true, range: range });
+      // .xlsx / .xlsm: keep the original file, so its colours and borders stay
+      var zip = bytes[0] === 0x50 && bytes[1] === 0x4B;
+      setList(table, { name: file.name, buf: zip ? buf : null });
     } catch (err) { list = null; say("This file could not be read.", "#b91c1c"); render(); }
   };
   reader.readAsArrayBuffer(file);
@@ -338,7 +367,7 @@ $("paste").oninput = function () {
   var nums = this.value.split(/[\s,;]+/).filter(Boolean);
   $("file").value = "";
   if (!nums.length) { clearList(); return; }
-  list = { head: ["IVRS (YOUR LIST)"], rows: nums.map(function (n) { return [n]; }) };
+  list = { head: ["IVRS (YOUR LIST)"], rows: nums.map(function (n) { return [n]; }), source: null };
   $("key").innerHTML = ""; $("keybox").classList.add("hide");
   render();
 };
@@ -348,22 +377,244 @@ $("all").onclick = function () { ticked = headers.map(function (_, i) { return i
 $("none").onclick = function () { ticked = []; drawCols(); render(); };
 $("dc").onchange = function () { fillHq(); render(); };
 $("hq").onchange = render;
+// ===== Excel writing =====
+var NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+function xmlText(v) {
+  return String(v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+function colName(n) { var s = ""; while (n > 0) { var m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = (n - 1 - m) / 26; } return s; }
+function colNum(ref) { var n = 0, m = /^[A-Z]+/.exec(ref || ""); if (!m) return 0; for (var i = 0; i < m[0].length; i++) n = n * 26 + m[0].charCodeAt(i) - 64; return n; }
+function cellXml(ref, v, style) {
+  if (typeof v === "number" && isFinite(v)) return '<c r="' + ref + '" s="' + style + '"><v>' + v + '</v></c>';
+  return '<c r="' + ref + '" s="' + style + '" t="inlineStr"><is><t xml:space="preserve">' + xmlText(v) + '</t></is></c>';
+}
+
+// New workbook with header colour and borders (master data, pasted list, CSV, old .xls)
+async function makeStyledBook(head, data) {
+  var zip = new JSZip(), last = colName(head.length);
+  var side = function (n) { return '<' + n + ' style="thin"><color rgb="FF94A3B8"/></' + n + '>'; };
+  zip.file("[Content_Types].xml", '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>');
+  zip.file("_rels/.rels", '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>');
+  zip.file("xl/workbook.xml", '<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="' + NS + '" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="DATA" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">DATA!$A$1:$' + last + '$' + (data.length + 1) + '</definedName></definedNames></workbook>');
+  zip.file("xl/_rels/workbook.xml.rels", '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>');
+  zip.file("xl/styles.xml", '<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="' + NS + '"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1E40AF"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border>' + side("left") + side("right") + side("top") + side("bottom") + '<diagonal/></border></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="3"><xf/><xf fontId="1" fillId="2" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf borderId="1" applyBorder="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>');
+  var enc = new TextEncoder(), parts = [], buf = [];
+  var flush = function () { parts.push(enc.encode(buf.join(""))); buf = []; };
+  buf.push('<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="' + NS + '"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>');
+  head.forEach(function (h, i) { var w = i ? Math.max(14, Math.min(34, String(h).length + 4)) : 7; if (/NAME|VILLAGE/i.test(h)) w = 28; buf.push('<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>'); });
+  buf.push('</cols><sheetData>');
+  var names = head.map(function (_, i) { return colName(i + 1); });
+  var line = function (cells, r, style) { var x = '<row r="' + r + '">'; for (var i = 0; i < names.length; i++) x += cellXml(names[i] + r, cells[i] === undefined ? "" : cells[i], style); return x + '</row>'; };
+  buf.push(line(head, 1, 1));
+  for (var r = 0; r < data.length; r++) { buf.push(line(data[r], r + 2, 2)); if (buf.length >= 2000) flush(); }
+  buf.push('</sheetData><autoFilter ref="A1:' + last + (data.length + 1) + '"/></worksheet>');
+  flush();
+  zip.file("xl/worksheets/sheet1.xml", new Blob(parts));
+  return zip.generateAsync({ type: "blob", compression: "DEFLATE", compressionOptions: { level: 4 } });
+}
+
+// The office file itself + new columns after its last column. Nothing else is changed.
+async function addToOfficeFile() {
+  var src = list.source, zip = await JSZip.loadAsync(src.buf);
+  var parse = function (t) { return new DOMParser().parseFromString(t, "application/xml"); };
+  var write = function (path, doc) { zip.file(path, new XMLSerializer().serializeToString(doc)); };
+  var all = function (node, name) { return Array.prototype.slice.call(node.getElementsByTagNameNS("*", name)); };
+  var read = function (path) { return zip.file(path).async("string"); };
+  var join = function (dir, target) {
+    if (target.charAt(0) === "/") return target.slice(1);
+    var out = dir.split("/").filter(Boolean);
+    target.split("/").forEach(function (p) { if (p === "..") out.pop(); else if (p !== ".") out.push(p); });
+    return out.join("/");
+  };
+  var wbDoc = parse(await read("xl/workbook.xml"));
+  var rid = all(wbDoc, "sheet")[0].getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id");
+  var rel = all(parse(await read("xl/_rels/workbook.xml.rels")), "Relationship").filter(function (x) { return x.getAttribute("Id") === rid; })[0];
+  var sheetPath = join("xl", rel.getAttribute("Target"));
+  var doc = parse(await read(sheetPath));
+  var root = doc.documentElement, prefix = root.prefix ? root.prefix + ":" : "";
+  var make = function (name) { return doc.createElementNS(root.namespaceURI, prefix + name); };
+  var sheetData = all(doc, "sheetData")[0];
+
+  // rows and cells by number (the "r" attribute is optional in xlsx)
+  var rowMap = new Map(), rowNo = 0, width = 0;
+  all(sheetData, "row").forEach(function (row) {
+    rowNo = Number(row.getAttribute("r")) || rowNo + 1;
+    row.setAttribute("r", rowNo);
+    row.removeAttribute("spans");
+    var col = 0;
+    all(row, "c").forEach(function (c) {
+      col = colNum(c.getAttribute("r")) || col + 1;
+      c.setAttribute("r", colName(col) + rowNo);
+      if (col > width && (c.getElementsByTagNameNS("*", "v").length || c.getElementsByTagNameNS("*", "is").length)) width = col;
+    });
+    rowMap.set(rowNo, row);
+  });
+  if (!width) width = list.head.length;
+
+  // same look as the last column; number format reset so amounts are not shown as dates
+  var styleDoc = zip.file("xl/styles.xml") ? parse(await read("xl/styles.xml")) : null;
+  var xfs = styleDoc ? all(styleDoc, "cellXfs")[0] : null, xfList = xfs ? all(xfs, "xf") : [], cache = {};
+  var styleFor = function (s) {
+    if (!xfs || !xfList[s]) return 0;
+    if (cache[s] !== undefined) return cache[s];
+    if (!Number(xfList[s].getAttribute("numFmtId") || 0)) return (cache[s] = s);
+    var copy = xfList[s].cloneNode(true);
+    copy.setAttribute("numFmtId", "0");
+    xfs.appendChild(copy);
+    xfList.push(copy);
+    xfs.setAttribute("count", xfList.length);
+    return (cache[s] = xfList.length - 1);
+  };
+
+  var names = ticked.map(function (i) { return headers[i]; });
+  var used = list.head.map(function (h) { return String(h).toLowerCase(); });
+  names = names.map(function (n) { while (used.indexOf(n.toLowerCase()) >= 0) n += " (MASTER)"; used.push(n.toLowerCase()); return n; });
+
+  var addCells = function (r, values) {
+    var row = rowMap.get(r);
+    if (!row) return;
+    var style = 0;
+    all(row, "c").forEach(function (c) {
+      var col = colNum(c.getAttribute("r"));
+      if (col <= width && c.getAttribute("s") !== null) style = Number(c.getAttribute("s"));
+      if (col > width && col <= width + values.length) row.removeChild(c);
+    });
+    style = styleFor(style);
+    var after = all(row, "c").filter(function (c) { return colNum(c.getAttribute("r")) > width; })[0] || null;
+    values.forEach(function (v, i) {
+      var c = make("c");
+      c.setAttribute("r", colName(width + 1 + i) + r);
+      c.setAttribute("s", style);
+      if (typeof v === "number" && isFinite(v)) {
+        var num = make("v"); num.textContent = v; c.appendChild(num);
+      } else {
+        c.setAttribute("t", "inlineStr");
+        var is = make("is"), t = make("t");
+        t.textContent = String(v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "");
+        is.appendChild(t); c.appendChild(is);
+      }
+      row.insertBefore(c, after);
+    });
+  };
+
+  if (list.headRow) addCells(list.headRow, names);
+  var numeric = ticked.map(function (i) { return /^(ARREARS|NETBILL|LASTPAYMENTAMOUNT)$/.test(norm(headers[i])); });
+  var keyCol = Number($("key").value) || 0, done = 0, lastRow = list.headRow;
+  list.rows.forEach(function (row, n) {
+    var key = ivrsKey(row[keyCol]);
+    if (!key) return;
+    var found = byIvrs.get(key), c = found ? cellsOf(found) : null;
+    addCells(list.nums[n], ticked.map(function (i, k) {
+      if (!c) return "NOT FOUND";
+      return numeric[k] && /^-?\d+(\.\d+)?$/.test(c[i].trim()) ? Number(c[i]) : c[i];
+    }));
+    if (list.nums[n] > lastRow) lastRow = list.nums[n];
+    done++;
+  });
+
+  var end = width + names.length;
+  // column widths
+  var cols = all(doc, "cols")[0];
+  if (!cols) { cols = make("cols"); root.insertBefore(cols, sheetData); }
+  all(cols, "col").forEach(function (col) {
+    var min = Number(col.getAttribute("min")), max = Number(col.getAttribute("max"));
+    if (max <= width || min > end) return;
+    if (max > end) { var rest = col.cloneNode(true); rest.setAttribute("min", end + 1); cols.insertBefore(rest, col.nextSibling); }
+    if (min <= width) col.setAttribute("max", width); else cols.removeChild(col);
+  });
+  names.forEach(function (n, i) {
+    var col = make("col"), at = width + 1 + i;
+    col.setAttribute("min", at); col.setAttribute("max", at);
+    col.setAttribute("width", /NAME|VILLAGE/i.test(n) ? 28 : Math.max(16, n.length + 4));
+    col.setAttribute("customWidth", "1");
+    var next = all(cols, "col").filter(function (x) { return Number(x.getAttribute("min")) > at; })[0] || null;
+    cols.insertBefore(col, next);
+  });
+  var widen = function (el) {
+    var m = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(el.getAttribute("ref") || "");
+    if (m && colNum(m[3]) < end) el.setAttribute("ref", m[1] + m[2] + ":" + colName(end) + m[4]);
+  };
+  all(doc, "dimension").forEach(widen);
+  all(doc, "autoFilter").forEach(function (el) {
+    var m = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(el.getAttribute("ref") || "");
+    if (m && Number(m[2]) === list.headRow && colNum(m[3]) >= width) widen(el);
+  });
+  // the filter's hidden defined name must match
+  all(wbDoc, "definedName").forEach(function (d) {
+    if (d.getAttribute("name") !== "_xlnm._FilterDatabase" || (d.getAttribute("localSheetId") || "0") !== "0") return;
+    d.textContent = d.textContent.replace(/!\$([A-Z]+)\$(\d+):\$([A-Z]+)\$(\d+)$/, function (x, a, r1, b, r2) {
+      return Number(r1) === list.headRow && colNum(b) >= width && colNum(b) < end ? "!$" + a + "$" + r1 + ":$" + colName(end) + "$" + r2 : x;
+    });
+    write("xl/workbook.xml", wbDoc);
+  });
+
+  // Excel "table" on the header row: extend it so the table colours cover the new columns
+  var relPath = sheetPath.replace(/([^\/]+)$/, "_rels/$1.rels");
+  if (list.headRow && zip.file(relPath)) {
+    var tables = all(parse(await read(relPath)), "Relationship").filter(function (x) { return /\/table$/.test(x.getAttribute("Type")); });
+    for (var t = 0; t < tables.length; t++) {
+      var path = join(sheetPath.replace(/[^\/]+$/, ""), tables[t].getAttribute("Target"));
+      var tdoc = parse(await read(path)), tab = tdoc.documentElement;
+      var m = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(tab.getAttribute("ref") || "");
+      if (!m || Number(m[2]) !== list.headRow || colNum(m[3]) !== width) continue;
+      var tc = all(tdoc, "tableColumns")[0];
+      var id = Math.max.apply(null, all(tc, "tableColumn").map(function (x) { return Number(x.getAttribute("id")); }));
+      names.forEach(function (n) {
+        var x = tdoc.createElementNS(tab.namespaceURI, (tab.prefix ? tab.prefix + ":" : "") + "tableColumn");
+        x.setAttribute("id", ++id); x.setAttribute("name", n); tc.appendChild(x);
+      });
+      tc.setAttribute("count", all(tc, "tableColumn").length);
+      widen(tab);
+      all(tdoc, "autoFilter").forEach(widen);
+      write(path, tdoc);
+    }
+  }
+  if (styleDoc) write("xl/styles.xml", styleDoc);
+  write(sheetPath, doc);
+  var blob = await zip.generateAsync({ type: "blob", compression: "DEFLATE", compressionOptions: { level: 4 } });
+  return { blob: blob, rows: done };
+}
+
+function saveBlob(blob, name) {
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(function () { URL.revokeObjectURL(a.href); }, 60000);
+}
+function safeName(n) { return n.replace(/[^A-Za-z0-9()\- ]+/g, "_"); }
+
 $("download").onclick = function () {
   var btn = this;
   btn.disabled = true;
   say("Excel download in progress... please wait");
-  setTimeout(function () {
+  setTimeout(async function () {
     try {
-      var res = build(0);
-      var ws = XLSX.utils.aoa_to_sheet([res.head].concat(res.data), { dense: true });
-      ws["!cols"] = res.head.map(function (h, i) { return { wch: i ? 18 : 7 }; });
-      var wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, "DATA");
-      var name = list ? "OFFICE_LIST" : ($("dc").value || $("div").value) + ($("hq").value ? "_" + $("hq").value : "");
-      XLSX.writeFile(wb, name.replace(/[^A-Za-z0-9()\- ]+/g, "_") + "_DATA.xlsx", { compression: true });
-      say("Downloaded " + res.data.length.toLocaleString("en-IN") + " rows.", "#15803d");
+      var src = list && list.source;
+      if (src && src.buf) {
+        var out = await addToOfficeFile();
+        var ext = /\.xlsm$/i.test(src.name) ? ".xlsm" : ".xlsx";
+        saveBlob(out.blob, src.name.replace(/\.[^.]+$/, "") + "_WITH_DETAILS" + ext);
+        say("Downloaded your file with details for " + out.rows.toLocaleString("en-IN") + " rows.", "#15803d");
+      } else {
+        var res = build(0), head = res.head, data = res.data, name;
+        if (list) {
+          // no .xlsx to keep: own columns + ticked columns
+          var at = list.head.length + 1;
+          var cut = function (r) { return r.slice(1, at).concat(r.slice(at + 1)); };
+          head = cut(head); data = data.map(cut);
+          name = src ? src.name.replace(/\.[^.]+$/, "") + "_WITH_DETAILS" : "OFFICE_LIST_DATA";
+        } else {
+          name = safeName(($("dc").value || $("div").value) + ($("hq").value ? "_" + $("hq").value : "")) + "_DATA";
+        }
+        saveBlob(await makeStyledBook(head, data), name + ".xlsx");
+        say("Downloaded " + data.length.toLocaleString("en-IN") + " rows.", "#15803d");
+      }
     } catch (e) {
-      say("Excel is too big for this device. Select a DC or remove some columns, then download again.", "#b91c1c");
+      console.log(e);
+      say("Excel could not be made. Select a DC or tick fewer columns, then download again.", "#b91c1c");
     }
     btn.disabled = false;
   }, 60);
