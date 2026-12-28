@@ -30,6 +30,7 @@ th,td{border:1px solid #e2e8f0;padding:5px 8px;text-align:left}
 th{position:sticky;top:0;background:#1e40af;color:#fff}
 tr.nf td{background:#fee2e2}
 .hide{display:none}
+#more{margin-top:10px;padding:14px;border:2px solid #d97706;background:#fef3c7;color:#92400e;border-radius:10px;font-size:18px;font-weight:700;text-align:center}
 .upload{border:3px dashed #ea580c;background:#fff7ed}
 .upload h2{margin:0 0 2px;font-size:16px;color:#c2410c}
 .upload p{margin:0 0 8px;color:#7c2d12;font-weight:700;font-size:12px}
@@ -71,6 +72,7 @@ input[type=file]::file-selector-button{background:#ea580c;color:#fff;border:0;bo
       <div id="summary" style="font-weight:700;margin-bottom:8px"></div>
       <button type="button" class="go" id="download">Download Excel</button>
       <div class="wrap" style="margin-top:8px"><table id="table"></table></div>
+      <div id="more" class="hide"></div>
     </div>
   </div>
 </main>
@@ -84,7 +86,7 @@ var SHEETS = {
   "SEONI": "1lfl7D6lqUTNrT_5KS4BTXInJ1a23J7mQX7CVvwVlmIA",
   "LAKHNADON": "1j60ZTY_7QADY80uf2NXq43_KUMPcl_aVrWWsJ-sQ0JI"
 };
-var SEP = "\u001F", PREVIEW = 100;
+var SEP = "\u001F", PREVIEW = 10;
 var $ = function (id) { return document.getElementById(id); };
 var headers = [], rows = [], byIvrs = new Map(), ticked = [], list = null, runNo = 0, hqIdx = -1;
 
@@ -290,7 +292,10 @@ function render() {
   });
   var f = function (n) { return n.toLocaleString("en-IN"); };
   $("summary").textContent = (list ? "Your list: " + f(res.total) + " | Found: " + f(res.found) + " | Not Found: " + f(res.notFound)
-    : "Total consumers: " + f(res.total)) + (res.total > PREVIEW ? " | Screen shows first " + PREVIEW + ", Excel has all" : "");
+    : "Total consumers: " + f(res.total));
+  var more = res.total - res.data.length;
+  $("more").classList.toggle("hide", more <= 0);
+  $("more").textContent = more > 0 ? "Only " + res.data.length + " are shown here. The remaining " + f(more) + " consumers are in the downloaded Excel (total " + f(res.total) + ")." : "";
   $("download").disabled = !res.total || (!!list && !ticked.length);
   $("download").textContent = list && !ticked.length ? "Tick columns to download" : "Download Excel";
 }
