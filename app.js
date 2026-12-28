@@ -21136,6 +21136,32 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
         // GitHub wali file par fallback ho jaata hai (usi already-khule tab me), taaki tab
         // kabhi bhi "Loading..." par hamesha ke liye atka na rahe.
         let excelAutomationToolOpening = false;
+        // UPDATE 212 (2026-12-28, USER REQUEST): Get Details From Master - Compare tool ki tarah blank tab me
+        // khulta hai (address bar me page ka link nahi dikhta); link seedha kholne par page data nahi deta.
+        // NOTE: yeh sirf link chhupana hai, password/security nahi.
+        let masterDetailsOpening = false;
+        async function openMasterDetailsTool() {
+            if (masterDetailsOpening) return;
+            const newTab = window.open("", "_blank");
+            if (!newTab) { showToast("New tab could not be opened - please allow popups in the browser", false); return; }
+            masterDetailsOpening = true;
+            try {
+                newTab.document.write("<!DOCTYPE html><title>Get Details From Master</title><p style=\"font-family:Arial;padding:20px\">Loading... please wait</p>");
+                newTab.document.close();
+                const res = await fetchWithTimeout("master-details.html?app=1", { cache: "no-cache" }, 40000);
+                const html = res.ok ? await res.text() : "";
+                if (!html.includes("SC_FROM_APP")) throw new Error("page not available");
+                newTab.document.open();
+                newTab.document.write(html.replace("<head>", "<head><script>window.SC_FROM_APP=1;<\/script>"));
+                newTab.document.close();
+            } catch (_) {
+                showToast("Tool could not be loaded right now. Please check internet and try again.", false);
+                scToolLoadFailPage_(newTab);
+            } finally {
+                masterDetailsOpening = false;
+            }
+        }
+
         async function openExcelAutomationTool() {
             if (excelAutomationToolOpening) return;
             excelAutomationToolOpening = true;

@@ -39,7 +39,7 @@ input[type=file]::file-selector-button{background:#ea580c;color:#fff;border:0;bo
 </style>
 </head>
 <body>
-<header><h1>Get Details From Master</h1><a href="index.html" id="back">Back to App</a></header>
+<header><h1>Get Details From Master</h1><a href="index.html" id="back">Close</a></header>
 <main>
   <div class="card">
     <div class="row">
@@ -76,11 +76,17 @@ input[type=file]::file-selector-button{background:#ea580c;color:#fff;border:0;bo
     </div>
   </div>
 </main>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script async src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script async src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script>
 "use strict";
 // Original developer: Akhilesh Patidar (AE) - Build signature: SC-AKP-2026
+// Opens only from the app (Excel Automation). Opening the link directly shows this message.
+if (!window.SC_FROM_APP) {
+  document.body.innerHTML = '<p style="font-family:Arial;padding:24px;font-size:16px;font-weight:700">Please open this from the Seoni Circle App (Excel Automation).<br><br><a href="index.html">Open App</a></p>';
+  throw new Error("open from app");
+}
+document.getElementById("back").onclick = function () { window.close(); return false; };
 // Division Master (same sheets as app.js SC_DIVMASTER_SHEETS_) - read only.
 var SHEETS = {
   "SEONI": "1lfl7D6lqUTNrT_5KS4BTXInJ1a23J7mQX7CVvwVlmIA",

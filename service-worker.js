@@ -29,7 +29,7 @@ const SHELL_FILES = [
 const NETWORK_FIRST_FILES = ["/index.html", "/styles.css", "/tailwind.css", "/app.js",
     // 2026-09-29 (USER "(g) kar do"): in files ka naya version bhi upload hote hi sabko mile
     // (pehle cache-first the - ek baar phone me aane ke baad purani copy hi chalti rehti).
-    "/image-to-excel.html", "/tools-tailwind.css", "/manifest.json",
+    "/image-to-excel.html", "/master-details.html", "/tools-tailwind.css", "/manifest.json",
     "/icon-192.png", "/icon-512.png", "/icon-512-maskable.png"];
 
 // In-app CDN libraries (opaque/no-cors cache — cross-origin, cache-first hai
