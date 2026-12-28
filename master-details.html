@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Get Details From Master</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,Helvetica,sans-serif;background:#f1f5f9;color:#0f172a;font-size:13px}
+header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px;background:#1e3a8a;color:#fff}
+header h1{margin:0;font-size:15px}
+header a{color:#fff;text-decoration:none;border:1px solid #93c5fd;border-radius:8px;padding:6px 10px;font-weight:700;white-space:nowrap}
+main{max-width:1100px;margin:0 auto;padding:10px}
+.card{background:#fff;border:1px solid #cbd5e1;border-radius:12px;padding:12px;margin-bottom:10px}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.row>div{flex:1 1 200px}
+label.t{display:block;font-weight:700;font-size:11px;color:#475569;margin-bottom:4px}
+select,input[type=file],textarea{width:100%;padding:8px;border:1px solid #94a3b8;border-radius:8px;background:#fff;font-size:13px;color:#0f172a}
+textarea{height:56px;resize:vertical}
+button{border:0;border-radius:8px;padding:9px 14px;font-weight:700;cursor:pointer;background:#e2e8f0;color:#0f172a}
+button.go{background:#15803d;color:#fff;font-size:14px;width:100%}
+button:disabled{opacity:.5;cursor:default}
+#status{font-weight:700;margin:8px 2px 0;color:#b45309}
+#cols{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+#cols label{border:1px solid #cbd5e1;border-radius:8px;padding:5px 8px;cursor:pointer;user-select:none}
+#cols label.on{background:#dbeafe;border-color:#2563eb;font-weight:700}
+.wrap{overflow:auto;max-height:60vh;border:1px solid #cbd5e1;border-radius:8px}
+table{border-collapse:collapse;width:100%;white-space:nowrap}
+th,td{border:1px solid #e2e8f0;padding:5px 8px;text-align:left}
+th{position:sticky;top:0;background:#1e40af;color:#fff}
+tr.nf td{background:#fee2e2}
+.hide{display:none}
+</style>
+</head>
+<body>
+<header><h1>Get Details From Master</h1><a href="index.html" id="back">Back to App</a></header>
+<main>
+  <div class="card">
+    <div class="row">
+      <div><label class="t" for="div">DIVISION</label><select id="div"><option value="">-- Select Division --</option></select></div>
+      <div><label class="t" for="dc">DC (optional)</label><select id="dc" disabled><option value="">All DC</option></select></div>
+      <div><label class="t" for="hq">HQ (optional)</label><select id="hq" disabled><option value="">All HQ</option></select></div>
+    </div>
+    <div id="status"></div>
+  </div>
+  <div id="body" class="hide">
+    <div class="card">
+      <label class="t">OFFICE LIST (optional) - Excel / CSV with IVRS numbers, or paste IVRS numbers below</label>
+      <div class="row">
+        <div><input type="file" id="file" accept=".xlsx,.xls,.csv"></div>
+        <div><textarea id="paste" placeholder="Paste IVRS numbers here"></textarea></div>
+      </div>
+      <div class="row" style="margin-top:6px;align-items:flex-end">
+        <div id="keybox" class="hide"><label class="t" for="key">IVRS COLUMN IN YOUR LIST</label><select id="key"></select></div>
+        <div style="flex:0 0 auto"><button type="button" id="clear">Remove List</button></div>
+      </div>
+    </div>
+    <div class="card">
+      <label class="t">COLUMNS (tick the data you need)</label>
+      <button type="button" id="all">Select All</button> <button type="button" id="none">Clear All</button>
+      <div id="cols"></div>
+    </div>
+    <div class="card">
+      <div id="summary" style="font-weight:700;margin-bottom:8px"></div>
+      <button type="button" class="go" id="download">Download Excel</button>
+      <div class="wrap" style="margin-top:8px"><table id="table"></table></div>
+    </div>
+  </div>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+"use strict";
+// Original developer: Akhilesh Patidar (AE) - Build signature: SC-AKP-2026
+// Division Master (same sheets as app.js SC_DIVMASTER_SHEETS_) - read only.
+var SHEETS = {
+  "SEONI": "1lfl7D6lqUTNrT_5KS4BTXInJ1a23J7mQX7CVvwVlmIA",
+  "LAKHNADON": "1j60ZTY_7QADY80uf2NXq43_KUMPcl_aVrWWsJ-sQ0JI"
+};
+var SEP = "\u001F", PREVIEW = 100;
+var $ = function (id) { return document.getElementById(id); };
+var headers = [], rows = [], byIvrs = new Map(), ticked = [], list = null, runNo = 0, hqIdx = -1;
+
+function say(msg, color) { $("status").textContent = msg; $("status").style.color = color || "#b45309"; }
+function norm(h) { return String(h || "").toUpperCase().replace(/[^A-Z0-9]/g, ""); }
+function ivrsKey(v) { return String(v == null ? "" : v).trim().toUpperCase().replace(/\.0+$/, "").replace(/^(IVRS|N)[\s\-\/:]*/, "").replace(/[^A-Z0-9]/g, ""); }
+function parseCsv(text) {
+  var out = [], row = [], cell = "", q = false, i = 0, n = text.length, c;
+  if (text.charCodeAt(0) === 0xFEFF) i = 1;
+  for (; i < n; i++) {
+    c = text[i];
+    if (q) {
+      if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; }
+      else cell += c;
+    } else if (c === '"') q = true;
+    else if (c === ",") { row.push(cell); cell = ""; }
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && text[i + 1] === "\n") i++;
+      row.push(cell); cell = ""; out.push(row); row = [];
+    } else cell += c;
+  }
+  if (cell !== "" || row.length) { row.push(cell); out.push(row); }
+  return out;
+}
+function getCsv(url) {
+  var once = function () {
+    var ctl = new AbortController();
+    var timer = setTimeout(function () { ctl.abort(); }, 120000);
+    return fetch(url + "&t=" + Date.now(), { cache: "no-store", signal: ctl.signal })
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); })
+      .then(function (t) { if (!t || /^\s*</.test(t)) throw new Error("Sheet could not be opened"); return t; })
+      .finally(function () { clearTimeout(timer); });
+  };
+  return once().catch(once);
+}
+function options(el, first, values) {
+  el.innerHTML = "";
+  el.add(new Option(first, ""));
+  values.forEach(function (v) { el.add(new Option(v, v)); });
+}
+function cellsOf(packed) { return packed.split(SEP); }
+
+async function load(division) {
+  var my = ++runNo;
+  headers = []; rows = []; byIvrs = new Map(); ticked = [];
+  options($("dc"), "All DC", []); options($("hq"), "All HQ", []);
+  $("dc").disabled = $("hq").disabled = true;
+  $("body").classList.add("hide"); $("table").innerHTML = ""; $("cols").innerHTML = "";
+  if (!division) { say(""); return; }
+  var base = "https://docs.google.com/spreadsheets/d/" + SHEETS[division] + "/export?format=csv&gid=";
+  try {
+    say("Loading " + division + " data... please wait");
+    var meta = parseCsv(await getCsv(base + "0")), dcs = [], missing = [];
+    meta.slice(1).forEach(function (m) {
+      var name = String(m[0] || "").trim(), st = String(m[2] || "").trim().toUpperCase();
+      if (!name || st === "LOG") return;
+      if (st === "UPLOADED" && String(m[1] || "").trim()) dcs.push({ name: name, gid: String(m[1]).trim() });
+      else missing.push(name);
+    });
+    if (!dcs.length) throw new Error("No DC master is uploaded in this Division");
+    var parts = new Array(dcs.length), next = 0, done = 0;
+    var worker = async function () {
+      while (next < dcs.length && my === runNo) {
+        var k = next++;
+        var text = await getCsv(base + dcs[k].gid);
+        if (my !== runNo) return;
+        parts[k] = parseCsv(text);
+        done++;
+        say("Loading " + division + " data... " + done + " / " + dcs.length + " DC");
+      }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+    if (my !== runNo) return;
+
+    // Columns are matched by header NAME across all DC tabs.
+    var head = [], at = {};
+    var add = function (h) { var k = norm(h); if (k && at[k] === undefined) { at[k] = head.length; head.push(String(h).trim()); } };
+    add("IVRS NO"); add("DC NAME");
+    parts.forEach(function (p) { if (p.length) p[0].forEach(add); });
+    var all = [], empty = [];
+    parts.forEach(function (p, k) {
+      if (p.length < 2) { empty.push(dcs[k].name); return; }
+      var map = p[0].map(function (h) { return at[norm(h)]; });
+      if (map.indexOf(0) < 0) throw new Error("IVRS NO column not found in " + dcs[k].name);
+      for (var r = 1; r < p.length; r++) {
+        var out = new Array(head.length).fill("");
+        for (var c = 0; c < map.length; c++) if (map[c] !== undefined && p[r][c] !== undefined) out[map[c]] = p[r][c];
+        if (!out[0].trim()) continue;
+        out[1] = dcs[k].name;
+        all.push(out.join(SEP));
+      }
+      parts[k] = null;
+    });
+    if (!all.length) throw new Error("Master has no consumer rows");
+
+    headers = head; rows = all;
+    hqIdx = headers.findIndex(function (h) { return norm(h) === "HQNAME"; });
+    rows.forEach(function (row) { byIvrs.set(ivrsKey(row.slice(0, row.indexOf(SEP))), row); });
+    ticked = headers.map(function (_, i) { return i; });
+    var names = [];
+    dcs.forEach(function (d) { if (empty.indexOf(d.name) < 0) names.push(d.name); });
+    options($("dc"), "All DC", names);
+    $("dc").disabled = false;
+    drawCols();
+    $("body").classList.remove("hide");
+    render();
+    var note = missing.concat(empty);
+    say(division + ": " + rows.length.toLocaleString("en-IN") + " consumers from " + names.length + " DC." + (note.length ? " Master not uploaded: " + note.join(", ") + "." : ""), "#15803d");
+  } catch (e) {
+    if (my !== runNo) return;
+    runNo++;
+    $("div").value = "";
+    say("Data could not be loaded (" + (e && e.message || "network error") + "). Check internet and select the Division again.", "#b91c1c");
+  }
+}
+
+function drawCols() {
+  var box = $("cols");
+  box.innerHTML = "";
+  headers.forEach(function (h, i) {
+    var el = document.createElement("label");
+    var cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.checked = ticked.indexOf(i) >= 0;
+    el.className = cb.checked ? "on" : "";
+    cb.onchange = function () {
+      // columns come in the order they are ticked
+      if (cb.checked) ticked.push(i); else ticked.splice(ticked.indexOf(i), 1);
+      el.className = cb.checked ? "on" : "";
+      render();
+    };
+    el.appendChild(cb);
+    el.appendChild(document.createTextNode(" " + h));
+    box.appendChild(el);
+  });
+}
+function fillHq() {
+  var dc = $("dc").value, seen = {};
+  if (dc && hqIdx >= 0) rows.forEach(function (row) {
+    var c = cellsOf(row);
+    if (c[1] === dc && c[hqIdx].trim()) seen[c[hqIdx].trim()] = 1;
+  });
+  options($("hq"), "All HQ", Object.keys(seen).sort());
+  $("hq").disabled = !dc;
+}
+
+// Builds result rows. limit = 0 means all rows. Returns {head, data, total, found, notFound}
+function build(limit) {
+  var dc = $("dc").value, hq = $("hq").value;
+  var numeric = {};
+  headers.forEach(function (h, i) { if (/^(ARREARS|NETBILL|LASTPAYMENTAMOUNT)$/.test(norm(h))) numeric[i] = 1; });
+  var value = function (cells, i) {
+    var v = cells[i];
+    if (numeric[i] && /^-?\d+(\.\d+)?$/.test(v.trim())) return Number(v);
+    return v;
+  };
+  var inFilter = function (c) { return (!dc || c[1] === dc) && (!hq || c[hqIdx].trim() === hq); };
+  var data = [], total = 0, found = 0, notFound = 0, head;
+  if (list) {
+    head = ["S.NO"].concat(list.head, ["STATUS"], ticked.map(function (i) { return headers[i]; }));
+    var keyCol = Number($("key").value) || 0;
+    list.rows.forEach(function (src) {
+      var key = ivrsKey(src[keyCol]);
+      if (!key) return;
+      var row = byIvrs.get(key), c = row ? cellsOf(row) : null;
+      if (c && !inFilter(c)) return;
+      if (!c && (dc || hq)) return;
+      total++;
+      if (c) found++; else notFound++;
+      if (!limit || data.length < limit) {
+        data.push([total].concat(list.head.map(function (_, i) { return src[i] === undefined ? "" : src[i]; }), [c ? "FOUND" : "NOT FOUND"],
+          ticked.map(function (i) { return c ? value(c, i) : ""; })));
+      }
+    });
+  } else {
+    head = ["S.NO"].concat(ticked.map(function (i) { return headers[i]; }));
+    for (var r = 0; r < rows.length; r++) {
+      var c = null;
+      if (dc || hq) { c = cellsOf(rows[r]); if (!inFilter(c)) continue; }
+      total++;
+      if (!limit || data.length < limit) {
+        c = c || cellsOf(rows[r]);
+        data.push([total].concat(ticked.map(function (i) { return value(c, i); })));
+      }
+    }
+  }
+  return { head: head, data: data, total: total, found: found, notFound: notFound };
+}
+
+function render() {
+  if (!rows.length) return;
+  var res = build(PREVIEW), table = $("table");
+  table.innerHTML = "";
+  var tr = table.insertRow();
+  res.head.forEach(function (h) { var th = document.createElement("th"); th.textContent = h; tr.appendChild(th); });
+  var statusAt = list ? res.head.indexOf("STATUS", list.head.length + 1) : -1;
+  res.data.forEach(function (d) {
+    var line = table.insertRow();
+    if (statusAt >= 0 && d[statusAt] === "NOT FOUND") line.className = "nf";
+    d.forEach(function (v) { line.insertCell().textContent = v; });
+  });
+  var f = function (n) { return n.toLocaleString("en-IN"); };
+  $("summary").textContent = (list ? "Your list: " + f(res.total) + " | Found: " + f(res.found) + " | Not Found: " + f(res.notFound) +
+    ($("dc").value ? " (only consumers of the selected DC/HQ)" : "") : "Total consumers: " + f(res.total)) +
+    (res.total > PREVIEW ? " | Screen shows first " + PREVIEW + ", Excel has all" : "");
+  $("download").disabled = !res.total;
+}
+
+function setList(table) {
+  // header row = first of the top 15 rows that names an IVRS / consumer number column
+  var test = function (h) { h = String(h).trim(); return /ivrs/i.test(h) || (/(consumer|cosumer|consumar|con)[\s._-]*(no|number|num|id)\b/i.test(h) && !/name|mobile/i.test(h)); };
+  table = table.filter(function (r) { return r.some(function (v) { return String(v).trim() !== ""; }); });
+  var hi = -1, key = -1;
+  for (var i = 0; i < Math.min(15, table.length) && hi < 0; i++) {
+    var k = table[i].findIndex(test);
+    if (k >= 0) { hi = i; key = k; }
+  }
+  var width = table.reduce(function (w, r) { return Math.max(w, r.length); }, 0);
+  if (!width) { list = null; say("Your list is empty.", "#b91c1c"); render(); return; }
+  if (key < 0) {
+    var best = 0;
+    for (var c = 0; c < width; c++) {
+      var hits = table.slice(0, 200).filter(function (r) { return /^\d{9,12}$/.test(ivrsKey(r[c])); }).length;
+      if (hits > best) { best = hits; key = c; }
+    }
+    if (key < 0) { list = null; say("IVRS numbers not found in your list.", "#b91c1c"); render(); return; }
+    // no header text: keep every row
+    hi = /^\d{9,12}$/.test(ivrsKey(table[0][key])) ? -1 : 0;
+  }
+  var head = [];
+  for (var j = 0; j < width; j++) head.push((hi >= 0 && String(table[hi][j] == null ? "" : table[hi][j]).trim()) || "COLUMN " + (j + 1));
+  list = { head: head, rows: table.slice(hi + 1) };
+  $("key").innerHTML = "";
+  head.forEach(function (h, n) { $("key").add(new Option(h, n)); });
+  $("key").value = key;
+  $("keybox").classList.remove("hide");
+  say("List added.", "#15803d");
+  render();
+}
+function clearList() {
+  list = null; $("file").value = ""; $("paste").value = ""; $("keybox").classList.add("hide"); render();
+}
+
+$("file").onchange = function () {
+  var file = this.files[0];
+  if (!file) return;
+  $("paste").value = "";
+  var reader = new FileReader();
+  reader.onload = function (e) {
+    try {
+      if (/\.csv$/i.test(file.name)) { setList(parseCsv(new TextDecoder("utf-8").decode(e.target.result))); return; }
+      var wb = XLSX.read(new Uint8Array(e.target.result), { type: "array" });
+      setList(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: "" }));
+    } catch (err) { list = null; say("This file could not be read.", "#b91c1c"); render(); }
+  };
+  reader.readAsArrayBuffer(file);
+};
+$("paste").oninput = function () {
+  var nums = this.value.split(/[\s,;]+/).filter(Boolean);
+  $("file").value = "";
+  if (!nums.length) { clearList(); return; }
+  list = { head: ["IVRS (YOUR LIST)"], rows: nums.map(function (n) { return [n]; }) };
+  $("key").innerHTML = ""; $("keybox").classList.add("hide");
+  render();
+};
+$("clear").onclick = clearList;
+$("key").onchange = render;
+$("all").onclick = function () { ticked = headers.map(function (_, i) { return i; }); drawCols(); render(); };
+$("none").onclick = function () { ticked = []; drawCols(); render(); };
+$("dc").onchange = function () { fillHq(); render(); };
+$("hq").onchange = render;
+$("download").onclick = function () {
+  var btn = this;
+  btn.disabled = true;
+  say("Excel download in progress... please wait");
+  setTimeout(function () {
+    try {
+      var res = build(0);
+      var ws = XLSX.utils.aoa_to_sheet([res.head].concat(res.data), { dense: true });
+      ws["!cols"] = res.head.map(function (h, i) { return { wch: i ? 18 : 7 }; });
+      var wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "DATA");
+      var name = list ? "OFFICE_LIST" : ($("dc").value || $("div").value) + ($("hq").value ? "_" + $("hq").value : "");
+      XLSX.writeFile(wb, name.replace(/[^A-Za-z0-9()\- ]+/g, "_") + "_DATA.xlsx", { compression: true });
+      say("Downloaded " + res.data.length.toLocaleString("en-IN") + " rows.", "#15803d");
+    } catch (e) {
+      say("Excel is too big for this device. Select a DC or remove some columns, then download again.", "#b91c1c");
+    }
+    btn.disabled = false;
+  }, 60);
+};
+Object.keys(SHEETS).forEach(function (d) { $("div").add(new Option(d, d)); });
+$("div").onchange = function () { load(this.value); };
+</script>
+</body>
+</html>
