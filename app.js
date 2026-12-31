@@ -10591,7 +10591,7 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
                 .sc-empty-ic{width:54px;height:54px;margin:0 auto 10px;border-radius:50%;background:#f1f5f9;display:flex;align-items:center;justify-content:center;font-size:1.6rem}
                 .sc-empty-t{font-size:.84rem;font-weight:900;color:#1e293b;line-height:1.45}
                 .sc-empty-s{font-size:.68rem;font-weight:700;color:#64748b;margin-top:4px;line-height:1.45}
-                #sc-tabbar{position:fixed;left:0;right:0;bottom:0;z-index:450;display:grid;grid-template-columns:repeat(3,1fr);background:#ffffff;border-top:2px solid #dbe4ea;box-shadow:0 -6px 18px rgba(15,23,42,.08);padding:4px 4px calc(4px + env(safe-area-inset-bottom,0px));transition:transform .2s ease}
+                #sc-tabbar{position:fixed;left:0;right:0;bottom:0;max-width:420px;margin:0 auto;z-index:450;display:grid;grid-template-columns:repeat(3,1fr);background:#ffffff;border-top:2px solid #dbe4ea;box-shadow:0 -6px 18px rgba(15,23,42,.08);padding:4px 4px calc(4px + env(safe-area-inset-bottom,0px));transition:transform .2s ease}
                 #sc-tabbar.sc-hide{transform:translateY(110%)}
                 #sc-tabbar button{position:relative;border:none;background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;height:52px;border-radius:12px;color:#64748b;font-size:.62rem;font-weight:900;font-family:inherit;-webkit-tap-highlight-color:transparent}
                 #sc-tabbar button .ic{font-size:1.25rem;line-height:1;filter:grayscale(.6);transition:transform .15s}
@@ -10617,7 +10617,7 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
                 #sc-tab-sheet .pi{font-size:.72rem;font-weight:800;color:#7c2d12;padding:6px 2px;border-bottom:1px dashed #fed7aa}
                 #sc-tab-sheet .pi small{display:block;color:#b91c1c;font-weight:700}
                 #sc-tab-sheet .go{width:100%;height:44px;border:none;border-radius:99px;background:var(--theme-grad,#0d9488);color:#fff;font-size:.82rem;font-weight:950;margin-top:12px;font-family:inherit}
-                #sc-tab-sheet.pop{bottom:calc(62px + env(safe-area-inset-bottom,0px));background:rgba(15,23,42,.16);justify-content:center}#sc-tab-sheet.pop.p-menu{justify-content:flex-end;padding-right:8px}#sc-tab-sheet.pop .sh{width:290px;max-width:calc(100vw - 16px);border-radius:16px;margin-bottom:8px;padding:4px 12px;box-shadow:0 10px 30px rgba(15,23,42,.28);max-height:70vh;transform:translateY(14px) scale(.97);transform-origin:bottom center}#sc-tab-sheet.pop.show .sh{transform:none}#sc-tab-sheet.pop .grab,#sc-tab-sheet.pop .ttl{display:none}#sc-tab-sheet.pop .opt .os{white-space:normal}
+                #sc-tab-sheet.pop{bottom:calc(62px + env(safe-area-inset-bottom,0px));background:rgba(15,23,42,.16);justify-content:center}#sc-tab-sheet.pop.p-menu{justify-content:flex-end;padding-right:max(8px,calc(50% - 202px))}#sc-tab-sheet.pop .sh{width:290px;max-width:calc(100vw - 16px);border-radius:16px;margin-bottom:8px;padding:4px 12px;box-shadow:0 10px 30px rgba(15,23,42,.28);max-height:70vh;transform:translateY(14px) scale(.97);transform-origin:bottom center}#sc-tab-sheet.pop.show .sh{transform:none}#sc-tab-sheet.pop .grab,#sc-tab-sheet.pop .ttl{display:none}#sc-tab-sheet.pop .opt .os{white-space:normal}
                 @media print{#sc-tabbar,#sc-tab-sheet{display:none !important}}`;
             document.head.appendChild(st);
         }
@@ -31221,7 +31221,7 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
             const df = connTypePending ? 0 : (isHT ? 1.0 : (vrDfValues[dfType] || 1.5));
             const dfNote = connTypePending
                 ? "Select Connection Type (HT/LT)"
-                : (isHT ? "HT Connection — DF = 1.0 (As per Circular)" : (dfType === "unity" ? "DF = 1.0 (Optional) — Connected load = Maximum demand, all loads run together" : (dfType === "rural" ? "Rural area — DF = 2.0 (As per Circular)" : "Urban area — DF = 1.5 (As per Circular)")));
+                : (isHT ? "HT Connection — DF fixed at 1.0" : (dfType === "unity" ? "Connected load = Maximum demand — DF = 1.0" : (dfType === "rural" ? "Rural area — DF = 2.0" : "Urban area — DF = 1.5")));
 
             const sectionRows = [];
             let totalKvaKm = 0;
