@@ -30841,7 +30841,7 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
                 { key: "dog_09", label: "Dog (0.9 PF)", cc: 22951 }
             ]
         };
-        const vrDfValues = { urban: 1.5, rural: 2.0 };
+        const vrDfValues = { urban: 1.5, rural: 2.0, unity: 1.0 };
         const vrLimits = { lt: 6, "11kv": 9, "33kv": 9 };
         const vrLineTypeLabels = { lt: "LT", "11kv": "11 kV", "33kv": "33 kV" };
         const vrDesignationOptions = ["Chief Engineer (Jr)", "Superintending Engineer (O&M)", "Executive Engineer (O&M)", "Assistant Engineer (O&M)", "Junior Engineer"];
@@ -31221,7 +31221,7 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
             const df = connTypePending ? 0 : (isHT ? 1.0 : (vrDfValues[dfType] || 1.5));
             const dfNote = connTypePending
                 ? "Select Connection Type (HT/LT)"
-                : (isHT ? "HT Connection — DF fixed at 1.0" : (dfType === "urban" ? "Urban area — DF = 1.5" : "Rural area — DF = 2.0"));
+                : (isHT ? "HT Connection — DF = 1.0 (As per Circular)" : (dfType === "unity" ? "DF = 1.0 (Optional) — Connected load = Maximum demand, all loads run together" : (dfType === "rural" ? "Rural area — DF = 2.0 (As per Circular)" : "Urban area — DF = 1.5 (As per Circular)")));
 
             const sectionRows = [];
             let totalKvaKm = 0;
@@ -31413,7 +31413,7 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
             // purana map khulte hi gate na ho jaaye.
             vrCalcState.connectionType = map.connectionType || (vrCalcState.lineType === "11kv" ? "HT" : null);
             vrCalcState.conductorType = map.conductorType || vrCalcState.conductorType;
-            vrCalcState.dfType = map.dfType || vrCalcState.dfType;
+            vrCalcState.dfType = map.dfType || "urban";
             vrCalcState.headerDescription = map.headerDescription || vrCalcState.headerDescription;
             vrCalcState.nodes = JSON.parse(JSON.stringify(map.nodes || []));
             vrCalcState.lineStatus = "PROPOSED";
@@ -31451,7 +31451,7 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
             vrCalcState.lineType = map.lineType || vrCalcState.lineType;
             vrCalcState.connectionType = map.connectionType || (vrCalcState.lineType === "11kv" ? "HT" : null); // UPDATE 193
             vrCalcState.conductorType = map.conductorType || vrCalcState.conductorType;
-            vrCalcState.dfType = map.dfType || vrCalcState.dfType;
+            vrCalcState.dfType = map.dfType || "urban";
             vrCalcState.headerDescription = map.headerDescription || vrCalcState.headerDescription;
             vrCalcState.nodes = JSON.parse(JSON.stringify(map.nodes || []));
             vrCalcState.lineStatus = "EXISTING";
@@ -31610,7 +31610,7 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
             vrCalcState.lineType = entry.lineType || vrCalcState.lineType;
             vrCalcState.connectionType = entry.connectionType || (vrCalcState.lineType === "11kv" ? "HT" : null); // UPDATE 193
             vrCalcState.conductorType = entry.conductorType || vrCalcState.conductorType;
-            vrCalcState.dfType = entry.dfType || vrCalcState.dfType;
+            vrCalcState.dfType = entry.dfType || "urban";
             vrCalcState.headerDescription = entry.headerDescription || "";
             vrCalcState.nodes = JSON.parse(JSON.stringify(entry.nodes || []));
             const statusSel = document.getElementById("vr-line-status");
@@ -31914,6 +31914,8 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
             // dono tarah ke connection ho sakte hain, isliye pehle se koi
             // default nahi rakhte.
             vrCalcState.connectionType = (value === "11kv") ? null : (value === "33kv" ? "HT" : "LT");
+            // Optional DF 1.0 is chosen per calculation; do not carry it over silently.
+            if (vrCalcState.dfType === "unity") vrCalcState.dfType = "urban";
             vrRenderNodeList();
             vrRenderInsertProposedForm();
             vrRenderCalc();
@@ -32288,7 +32290,7 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
                 rows.push([]);
                 rows.push(["Conductor", calc.conductorObj.label]);
                 if (lineType === "11kv") rows.push(["Connection Type", calc.connType || ""]);
-                rows.push(["Diversity Factor (DF)", calc.df.toFixed(1)]);
+                rows.push(["Diversity Factor (DF)", calc.df.toFixed(1), calc.dfNote]);
                 rows.push(["% VR", calc.totalVr.toFixed(2) + "%"]);
 
                 const csv = rows.map((r) => r.map(csvSafe).join(",")).join("\n");
