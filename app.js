@@ -18830,19 +18830,23 @@ const MASTER_SECURE_API_URL = "https://script.google.com/macros/s/AKfycbzaimPwzU
                 else { master = Array.from(new Set((peakLoadRows || []).map((r) => r.substation).filter(Boolean))); rows = peakLoadReportRows || []; dateField = "DATE (DD-MM-YYYY)"; }
                 if (!master.length) return "";
                 const done = new Set();
-                // UPDATE 168: Peak Load - an entry SUBMITTED today (even for yesterday's hourly readings) also counts as today's entry done
-                rows.forEach((row) => { if (buildFeederDateKey_(row[dateField] || "") === todayKey || (kind !== "FEEDER" && buildFeederDateKey_(row["SUBMISSION DATE"] || "") === todayKey)) done.add(normalizeFeederSubstationKey_(row["33/11 KV SUBSTATION"])); });
+                // USER REQUEST (2027-01-02): Peak Load readings are entered one day behind, so a substation is "done" only when it has
+                // readings dated yesterday (submitting anything else today does not count). Feeder Reading stays on today's date.
+                const dueKey = kind === "FEEDER" ? todayKey : getPreviousIsoDateKey_(todayKey);
+                if (kind !== "FEEDER" && peakLoadReportSinceKey && peakLoadReportSinceKey > dueKey) return ""; // loaded window does not include yesterday
+                rows.forEach((row) => { if (buildFeederDateKey_(row[dateField] || "") === dueKey) done.add(normalizeFeederSubstationKey_(row["33/11 KV SUBSTATION"])); });
                 const seen = new Set();
                 const pending = master.filter((n) => { const k = normalizeFeederSubstationKey_(n); if (!k || seen.has(k)) return false; seen.add(k); return !done.has(k); }).sort((a, b) => a.localeCompare(b));
-                const [y, m, d] = todayKey.split("-");
+                const [y, m, d] = dueKey.split("-");
                 const label = `${d}/${m}/${y}`;
                 const what = kind === "FEEDER" ? "FEEDER READING" : "PEAK LOAD";
+                const dayLabel = kind === "FEEDER" ? `TODAY (${label})` : `DATE ${label}`;
                 const total = seen.size;
                 if (!pending.length) {
-                    return `<div style="margin-top:10px; background:#f0fdf4; border:1.5px solid #86efac; border-radius:16px; padding:12px; text-align:center; font-size:12px; font-weight:900; color:#166534;">TODAY (${label}) - ${what} ENTRY DONE BY ALL ${total} SUBSTATIONS</div>`;
+                    return `<div style="margin-top:10px; background:#f0fdf4; border:1.5px solid #86efac; border-radius:16px; padding:12px; text-align:center; font-size:12px; font-weight:900; color:#166534;">${dayLabel} - ${what} ENTRY DONE BY ALL ${total} SUBSTATIONS</div>`;
                 }
                 const items = pending.map((n, i) => `<div style="padding:3px 0; border-top:1px dashed #fda4af; font-size:12px; font-weight:800; color:#7f1d1d; text-align:left;">${i + 1}. ${escapeHtml(n)}</div>`).join("");
-                return `<div style="margin-top:10px; background:#fff1f2; border:1.5px solid #fda4af; border-radius:16px; padding:12px;"><div style="text-align:center; font-size:12px; font-weight:900; color:#9f1239; margin-bottom:6px;">TODAY (${label}) - ${what} ENTRY PENDING<br><span style="font-size:11px;">${pending.length} of ${total} substations</span></div>${items}</div>`;
+                return `<div style="margin-top:10px; background:#fff1f2; border:1.5px solid #fda4af; border-radius:16px; padding:12px;"><div style="text-align:center; font-size:12px; font-weight:900; color:#9f1239; margin-bottom:6px;">${dayLabel} - ${what} ENTRY PENDING<br><span style="font-size:11px;">${pending.length} of ${total} substations</span></div>${items}</div>`;
             } catch (_) { return ""; }
         }
 
